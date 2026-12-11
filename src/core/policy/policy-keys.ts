@@ -31,6 +31,7 @@ export const POLICY_KEYS: Record<string, readonly string[]> = {
 		"askWrite",
 		"disabled",
 		"outsideProject",
+		"allowGitConfig",
 	],
 	"filesystem.outsideProject": ["read", "allowRead"],
 	mcp: ["allowTools", "allowPrefixes", "askTools", "trustAnnotations", "allowSimpleUpdates", "askThreshold"],

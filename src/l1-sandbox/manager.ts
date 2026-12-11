@@ -52,7 +52,7 @@ if (ghostDotfileProblem) {
 
 type Layer1FilesystemKind = typeof OverrideKind.AllowWrite | typeof OverrideKind.AllowRead;
 
-function runtimeConfig(cwd: string, config: SandboxConfig): SandboxRuntimeConfig {
+export function runtimeConfig(cwd: string, config: SandboxConfig): SandboxRuntimeConfig {
 	const allowLocalhost = config.allowLocalhost ?? config.network?.allowLocalhost ?? true;
 	const allowAllUnixSockets = config.allowAllUnixSockets ?? config.network?.allowAllUnixSockets ?? true;
 	const network = config.network

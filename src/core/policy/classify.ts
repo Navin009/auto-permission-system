@@ -16,6 +16,8 @@ export interface FilesystemPolicy {
 	askRead?: readonly string[];
 	askWrite?: readonly string[];
 	outsideProject?: { read?: ReadPosture; allowRead?: string[] };
+	/** Lift the .git/config deny so git worktree add/remove can register worktrees. */
+	allowGitConfig?: boolean;
 }
 
 export function outsideProjectMode(filesystem: FilesystemPolicy): ReadPosture {

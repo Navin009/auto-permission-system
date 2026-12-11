@@ -402,7 +402,7 @@ function expandAllowWriteEntries(
 export function sandboxFilesystem(
 	filesystem: FilesystemPolicy,
 	options: { cwd: string; home: string },
-): { denyRead: string[]; allowRead: string[]; allowWrite: string[]; denyWrite: string[] } {
+): { denyRead: string[]; allowRead: string[]; allowWrite: string[]; denyWrite: string[]; allowGitConfig?: boolean } {
 	const denyRead = toSandboxPatterns(filesystem.denyRead);
 	const allowRead = toSandboxPatterns(filesystem.allowRead ?? []);
 	const expandedAllowWrite = expandAllowWriteEntries(
@@ -434,10 +434,25 @@ export function sandboxFilesystem(
 		}
 	}
 
-	return {
+	const result: {
+		denyRead: string[];
+		allowRead: string[];
+		allowWrite: string[];
+		denyWrite: string[];
+		allowGitConfig?: boolean;
+	} = {
 		denyRead,
 		allowRead,
 		allowWrite: expandedAllowWrite,
 		denyWrite: toSandboxPatterns(filesystem.denyWrite),
 	};
+
+	// The runtime reads filesystem.allowGitConfig (sandbox-manager getAllowGitConfig).
+	// Carry it through so `git worktree add`/`remove` can write .git/config while
+	// .git/hooks stays denied. Only set when explicitly configured.
+	if (filesystem.allowGitConfig !== undefined) {
+		result.allowGitConfig = filesystem.allowGitConfig;
+	}
+
+	return result;
 }

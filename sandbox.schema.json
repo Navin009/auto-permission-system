@@ -37,6 +37,7 @@
         "denyWrite": { "type": "array", "items": { "type": "string" } },
         "askWrite": { "type": "array", "items": { "type": "string" } },
         "disabled": { "type": "boolean" },
+        "allowGitConfig": { "type": "boolean" },
         "outsideProject": {
           "type": "object",
           "additionalProperties": false,
