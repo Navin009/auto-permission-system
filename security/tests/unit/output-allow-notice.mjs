@@ -18,7 +18,7 @@ const check = (name, condition) => {
 const scratchAgentDir = mkdtempSync(join(tmpdir(), 'allow-notice-'));
 process.env.PI_CODING_AGENT_DIR = scratchAgentDir;
 
-const { clearAllowNotices, clearProgramIds, gateSensitiveToolOutput } = await import(
+const { clearAllowNotices, clearImageGrants, gateSensitiveToolOutput } = await import(
 	'#l2-guard/output-gates.ts'
 );
 const { ASK_TIMEOUT_MS } = await import('#ui/ask-flow.ts');
@@ -57,7 +57,7 @@ const auditDecisions = () =>
 		: [];
 
 clearAllowNotices();
-clearProgramIds();
+clearImageGrants();
 clearGateNotes();
 
 const first = [];
@@ -89,7 +89,7 @@ check('a hidden answer writes nothing to the chat', hidden.length === 0);
 check('a hidden answer withholds the output', hiddenResult?.content?.[0]?.text.includes('was hidden') === true);
 check(
 	'a hidden call keeps its warning for the expanded row',
-	gateNoteFor('call-4') === 'Sensitive data protected: codemode output was hidden from the AI (potential secrets detected).',
+	gateNoteFor('call-4') === 'Sensitive data protected: codemode output was hidden from the AI (image sharing not approved).',
 );
 
 let repaints = 0;

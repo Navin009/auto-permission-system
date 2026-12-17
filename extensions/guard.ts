@@ -13,8 +13,6 @@ import {
 import { canonicalize } from "#l2-guard/matching.ts";
 import { audit } from "#shared/audit.ts";
 import { clearSessionGrants, type UICtx } from "#l2-guard/prompts.ts";
-import { clearProgramOutputSessionGrants } from "#l2-guard/program-grants.ts";
-import { programIdForToolCall } from "#l2-guard/program-id.ts";
 import { emitDomainGrant } from "#shared/network-grants.ts";
 import { clearGateNotes } from "#shared/gate-notes.ts";
 import { subagentNetworkBlock } from "#l2-guard/subagent.ts";
@@ -23,10 +21,9 @@ import { askDetectionConfirmation, clearDetectionGrants, detectMcpAsk } from "#l
 import { checkNetworkAccess, checkReadAccess, checkWriteAccess, extractUrlsFromInput } from "#l2-guard/tool-gates.ts";
 import {
 	clearAllowNotices,
-	clearProgramIds,
+	clearImageGrants,
 	filterGrepToolResult,
 	gateSensitiveToolOutput,
-	recordProgramIdForCall,
 } from "#l2-guard/output-gates.ts";
 import { formatSecurityGuardReport, handleProjectTrustCommand } from "#l2-guard/report.ts";
 import { GUARD_NAME, POLICY_NOTICE } from "#shared/messages.ts";
@@ -73,6 +70,7 @@ export default function (pi: ExtensionAPI) {
 
 		if (enabled) {
 			clearDetectionGrants();
+			clearImageGrants();
 		}
 	});
 
@@ -131,8 +129,7 @@ export default function (pi: ExtensionAPI) {
 
 		clearSessionGrants();
 		clearDetectionGrants();
-		clearProgramOutputSessionGrants();
-		clearProgramIds();
+		clearImageGrants();
 		clearAllowNotices();
 		clearGateNotes();
 	};
@@ -160,12 +157,6 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		const policy = loadPolicy(context.cwd);
-		const programId = programIdForToolCall(event.toolName, event.input);
-
-		if (event.toolCallId && programId) {
-			recordProgramIdForCall(event.toolCallId, programId);
-		}
-
 		const toolInput = event.input as Record<string, unknown> | undefined;
 		let readTargetPath: string | null = null;
 

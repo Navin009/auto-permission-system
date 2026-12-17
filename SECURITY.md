@@ -2,14 +2,14 @@
 
 > **Auto-generated** by `security/render.mjs` from `security/manifest.json`. Do not edit by hand. Run `./security/check.sh` after changing the manifest or any source file.
 
-Generated: 2026-12-03T20:24:30.076Z
+Generated: 2026-12-17T14:03:33.172Z
 
 ## At a glance
 
 | Layer | Status | Source files | Tests |
 |---|---|---|---|
 | **L1** Bash sandbox (sandbox-exec) | ✅ shipped | `extensions/sandbox.ts`<br>`src/l1-sandbox/`<br>`src/core/`<br>`src/shared/`<br>`~/.pi/agent/extensions/sandbox.json` | `L1-attribution`, `L1-host-bridge`, `L1-bridge-perms`, `L1-fail-closed`, `L1-outside-fence`, `L1-ask-commands`, `L1-bash-candidates`, `L1-find-query`, `L1-read-operands`, `L1-ask-read-preflight`, `L1-session-grants`, `L1-ghost-dotfiles`, `L1-network-ask`, `L1-L2-network-grants`, `L1-grant-channel`, `L1-e2e` |
-| **L2** In-process tool guard | ✅ shipped | `extensions/guard.ts`<br>`extensions/permission-mode.ts`<br>`src/l2-guard/`<br>`src/detect/`<br>`src/core/`<br>`src/shared/` | `L2-paths`, `L2-read-tiers`, `L2-audit-log`, `L1-L2-path-parity`, `L2-deny-terminal`, `L2-urls`, `L2-url-deny`, `L2-symlink`, `L2-grep-filter`, `L2-name-only`, `L2-user-named`, `L2-mcp-gate`, `L1-L2-project-trust`, `L1-L2-policy-dir`, `L1-L2-policy-write`, `L1-L2-policy-cache`, `L1-L2-override-store`, `L2-ask-contract`, `L1-L2-ask-flow`, `L1-L2-ask-queue`, `L1-L2-ask-selector`, `L1-L2-defaults`, `L2-policy-schema`, `L2-detect-smoke`, `L2-detect-size`, `L1-L2-permission-mode`, `L1-L2-permission-mode-sync`, `L1-L2-yolo-toggle`, `L1-L2-yolo-gate`, `L2-exposure`, `L2-output-blocks`, `L2-output-allow-notice`, `L2-program-id`, `L2-ask-read`, `L1-L2-read-write-posture`, `L1-L2-user-path` |
+| **L2** In-process tool guard | ✅ shipped | `extensions/guard.ts`<br>`extensions/permission-mode.ts`<br>`src/l2-guard/`<br>`src/detect/`<br>`src/core/`<br>`src/shared/` | `L2-paths`, `L2-read-tiers`, `L2-audit-log`, `L1-L2-path-parity`, `L2-deny-terminal`, `L2-urls`, `L2-url-deny`, `L2-symlink`, `L2-grep-filter`, `L2-name-only`, `L2-user-named`, `L2-mcp-gate`, `L1-L2-project-trust`, `L1-L2-policy-dir`, `L1-L2-policy-write`, `L1-L2-policy-cache`, `L1-L2-override-store`, `L2-ask-contract`, `L1-L2-ask-flow`, `L1-L2-ask-queue`, `L1-L2-ask-selector`, `L1-L2-defaults`, `L2-policy-schema`, `L2-detect-smoke`, `L2-detect-size`, `L1-L2-permission-mode`, `L1-L2-permission-mode-sync`, `L1-L2-yolo-toggle`, `L1-L2-yolo-gate`, `L2-exposure`, `L2-output-blocks`, `L2-output-allow-notice`, `L2-permission-review`, `L2-ask-read`, `L1-L2-read-write-posture`, `L1-L2-user-path` |
 | **L3** Subagent posture | 🟢 shipped-opt-in | ❌ `security-guard.ts` | `L3-manual` |
 | **L4** Browser gate (chrome_devtools_*) | ⬜ not-started | — | — |
 
@@ -73,13 +73,13 @@ Sandbox the bash tool's child processes via macOS sandbox-exec. Blocks writes ou
 
 ### L2 — In-process tool guard  ✅ shipped
 
-Catch what sandbox-exec can't: the in-process read/read_symbol/read_enclosing/grep/find/ls/write/edit/fetch_content/read_url_content/web_search/google_search/get_search_content tools. Same policy file as L1. grep output lines from denied files beneath an allowed search root are removed before they reach the model (ADR-008). Denied domains are a hard block, never ask-able (ADR-023), and hostnameOf strips trailing dots so FQDN spellings cannot slip past; an unknown domain asks with once/session/remember. In Advanced Secure mode (ADR-018) it also flags sensitive filenames and risky MCP tool calls before they run, and gates tool outputs (including error results and JSON-in-text payloads, without letting multi-command bash chains inherit a single binary's output grant) before they reach the model. The MCP gate ignores the server namespace, classifies from the head verb of the name or description, asks for destructive names/arguments and mutating names, and fails closed only for tools with no description; `sandbox.json` -> `mcp` tunes it (allow/ask lists, annotation trust, threshold) per ADR-032. Ask prompts are keyboard-only (ADR-036): mouse clicks and wheel are inert, so only ↑/↓ moves the highlight and only Enter picks. The countdown ends at the first ↑/↓, so a user who has started choosing is resolved only by Enter/Esc, never by the timer (ADR-039). Path matching normalises the spelled path the way pi's own tools do before resolving it (ADR-044): `~`, `@`, `file://` and folded Unicode spaces reach the same absolute path, so the rule and the file agree. An askRead hit is a one-read prompt with no `always` option and is never persisted (ADR-046), broad filesystem.allowRead roots cannot mask askRead (only narrower carve-outs or overrides.allowRead can), and the grep result filter removes askRead lines as well as denyRead ones. isDeniedWrite consults askWrite as well as denyWrite, so the model's write tool asks for a critical file even when a wide allowWrite root covers it. The read tiers are ordered and terminal: denyRead (block, no prompt) beats an allow entry, an allow entry (the project, allowWrite, allowRead, an overrides.allowRead entry) permits without asking, and anything else -- an askRead entry, an outside-project read, or a path no rule names -- asks. Only a content read falls to that default: a name-only listing never asks (ADR-049).
+Catch what sandbox-exec can't: the in-process read/read_symbol/read_enclosing/grep/find/ls/write/edit/fetch_content/read_url_content/web_search/google_search/get_search_content tools. Same policy file as L1. grep output lines from denied files beneath an allowed search root are removed before they reach the model (ADR-008). Denied domains are a hard block, never ask-able (ADR-023), and hostnameOf strips trailing dots so FQDN spellings cannot slip past; an unknown domain asks with once/session/remember. In Advanced Secure mode (ADR-018) it also flags sensitive filenames and risky MCP tool calls before they run, and gates tool outputs before they reach the model or a calling codemode script, including errors, structured results and image attachments. It asks before releasing the original, and only exact image output can be granted for the conversation. The MCP gate ignores the server namespace, classifies from the head verb of the name or description, asks for destructive names/arguments and mutating names, and fails closed only for tools with no description; `sandbox.json` -> `mcp` tunes it (allow/ask lists, annotation trust, threshold) per ADR-032. Ask prompts are keyboard-only (ADR-036): mouse clicks and wheel are inert, so only ↑/↓ moves the highlight and only Enter picks. The countdown ends at the first ↑/↓, so a user who has started choosing is resolved only by Enter/Esc, never by the timer (ADR-039). Path matching normalises the spelled path the way pi's own tools do before resolving it (ADR-044): `~`, `@`, `file://` and folded Unicode spaces reach the same absolute path, so the rule and the file agree. An askRead hit is a one-read prompt with no `always` option and is never persisted (ADR-046), broad filesystem.allowRead roots cannot mask askRead (only narrower carve-outs or overrides.allowRead can), and the grep result filter removes askRead lines as well as denyRead ones. isDeniedWrite consults askWrite as well as denyWrite, so the model's write tool asks for a critical file even when a wide allowWrite root covers it. The read tiers are ordered and terminal: denyRead (block, no prompt) beats an allow entry, an allow entry (the project, allowWrite, allowRead, an overrides.allowRead entry) permits without asking, and anything else -- an askRead entry, an outside-project read, or a path no rule names -- asks. Only a content read falls to that default: a name-only listing never asks (ADR-049).
 
 **Source files**
 
-- ✓ `extensions/guard.ts` — 356 lines, mtime 2026-12-03
+- ✓ `extensions/guard.ts` — 349 lines, mtime 2026-12-17
 - ✓ `extensions/permission-mode.ts` — 194 lines, mtime 2026-11-24
-- ✓ `src/l2-guard/` — dir, mtime 2026-11-22
+- ✓ `src/l2-guard/` — dir, mtime 2026-12-17
 - ✓ `src/detect/` — dir, mtime 2026-11-04
 - ✓ `src/core/` — dir, mtime 2026-11-22
 - ✓ `src/shared/` — dir, mtime 2026-11-24
@@ -118,7 +118,7 @@ Catch what sandbox-exec can't: the in-process read/read_symbol/read_enclosing/gr
 - `L2-exposure` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/exposure.mjs` → expects PASS=23, FAIL=0
 - `L2-output-blocks` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/output-blocks.mjs` → expects PASS=11, FAIL=0
 - `L2-output-allow-notice` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/output-allow-notice.mjs` → expects PASS=20, FAIL=0
-- `L2-program-id` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/program-id.mjs` → expects PASS=26, FAIL=0
+- `L2-permission-review` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/permission-review.mjs` → expects PASS=28, FAIL=0
 - `L2-ask-read` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/ask-read.mjs` → expects PASS=17, FAIL=0
 - `L1-L2-read-write-posture` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/read-write-posture.mjs` → expects PASS=41, FAIL=0
 - `L1-L2-user-path` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/user-path.mjs` → expects PASS=18, FAIL=0
@@ -126,6 +126,8 @@ Catch what sandbox-exec can't: the in-process read/read_symbol/read_enclosing/gr
 **Known gaps / accepted risks**
 
 - Live end-to-end tests via the actual tools are manual today (no in-session test harness in pi yet)
+- Image pixels are not scanned; the approval prompt identifies the source and requires the user to decide whether to share the original
+- Argo CD sync arguments do not verify the application's current deployment destination; the default gate only skips ordinary dry runs, not repeated live syncs
 - fetch_content redirects are not re-checked against the allowlist
 - web_search itself is not domain-checked (only its follow-on fetch_content is)
 - find and ls still print names (not contents) of denied files beneath an allowed root (ADR-008, accepted)

@@ -240,7 +240,7 @@ type SessionCtx = UICtx & { sessionManager?: { getBranch?: () => unknown[] } };
 
 /** The spelling of an outside-project path the user named in their own messages, or null (src/core/user-named.ts). */
 function userNamedOutside(ctx: SessionCtx, ask: AskKind): string | null {
-	const messages = extractUserMessages(ctx.sessionManager?.getBranch?.() ?? []);
+	const messages = extractUserMessages(ctx.sessionManager?.getBranch?.() ?? [], 1);
 	if (!messages.length) return null;
 	return userNamedFile(messages, {
 		canonical: ask.subject,

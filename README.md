@@ -34,13 +34,13 @@ each one is in the sections below.
 | Question | Answer |
 |---|---|
 | **What is auto-permission-system?** | A [Pi package](https://pi.dev/packages) (`npm:auto-permission-system`) that adds a zero-trust permission system and a Claude-style tool view to the [Pi coding agent](https://pi.dev). |
-| **What is the Pi permission system?** | A policy engine that is enforced in two layers — an OS sandbox for `bash` (`bubblewrap` on Linux, `sandbox-exec` on macOS) and an in-process tool guard for `read`, `grep`, `find`, `ls`, `write`, `edit`, `fetch_content`, `web_search` and MCP tools — plus a redactor that scans tool output before it reaches the model. |
+| **What is the Pi permission system?** | A policy engine that is enforced in two layers — an OS sandbox for `bash` (`bubblewrap` on Linux, `sandbox-exec` on macOS) and an in-process tool guard for `read`, `grep`, `find`, `ls`, `write`, `edit`, `fetch_content`, `web_search` and MCP tools — plus an output gate that asks before detected credentials reach the model. |
 | **What is Claude auto mode for Pi?** | An autonomous but fail-closed posture: `pi -p`, CI jobs, containers and subagents keep working with no human at the keyboard, and anything unapproved is blocked with a reason instead of hanging. `filesystem.outsideProject.read: "deny"` plus `network.strictAllowlist: true` in `sandbox.json` turns it on. |
 | **What is the Pi tool view?** | A display-only renderer: `/tool-view compact` draws each run of shell calls, reads and `codemode` as one Claude-style row with a mark, a count and a **single** timer, while `/tool-view full` (the default) leaves Pi's own output untouched. |
-| **What is “auto secure”?** | The `advanced-secure` permission mode: secret and credential detection, MCP risk scoring and real-time redaction on top of the same policy file. Choose it with `/permission-mode`. |
-| **Does it protect PyPI credentials?** | Yes. `pypi-…` upload tokens are detected and redacted, `~/.pypirc` asks before a read or a write instead of being handed over, and `pypi.org` / `*.pypi.org` egress is governed like any other host. |
+| **What is “auto secure”?** | The `advanced-secure` permission mode: secret and credential detection, MCP risk scoring and user approval before sharing sensitive tool output. Choose it with `/permission-mode`. |
+| **Does it protect PyPI credentials?** | Yes. `pypi-…` upload tokens trigger an approval prompt before they can reach the model, `~/.pypirc` asks before a read or a write instead of being handed over, and `pypi.org` / `*.pypi.org` egress is governed like any other host. |
 | **Is it a Claude Code plugin?** | No. It is a **Pi** extension. It borrows the ideas developers know from Claude Code — auto mode, permission prompts, a compact tool view — and implements them for Pi. |
-| **Is there a security plugin for the Pi coding agent?** | Yes — this package is a security extension for the Pi coding agent: an OS sandbox around `bash`, an in-process tool guard for the built-in tools and MCP calls, secret redaction, and an audit log. Installed with `pi install npm:auto-permission-system`. |
+| **Is there a security plugin for the Pi coding agent?** | Yes — this package is a security extension for the Pi coding agent: an OS sandbox around `bash`, an in-process tool guard for the built-in tools and MCP calls, sensitive-output approval, and an audit log. Installed with `pi install npm:auto-permission-system`. |
 | **What does it cost?** | Nothing. MIT licensed, runs locally, no account, no API key, no telemetry added by this package. |
 
 ---
@@ -126,10 +126,10 @@ Once installed, the extension automatically loads whenever you launch `pi`. Chec
 
 | Feature | Description | Protection Level |
 |---|---|---|
-| 🛡️ **3-Layer Defense** | OS Kernel sandbox (`bubblewrap`/`sandbox-exec`) + in-process tool guard + real-time content redactor. | Zero-Trust |
+| 🛡️ **3-Layer Defense** | OS Kernel sandbox (`bubblewrap`/`sandbox-exec`) + in-process tool guard + sensitive-output approval. | Zero-Trust |
 | ⚡ **Secure Auto Mode** | Autonomous execution inspired by Claude's auto mode; scans files and output to prevent data breaches. | Autonomous / Claude |
 | 🔑 **Interactive Ask Prompts** | Real-time terminal prompts with 10s countdowns (`Once`, `Session`, `Project`, `Global`). | Interactive Human-in-the-Loop |
-| 🔍 **AST & Regex Secret Scanner** | Scans tool stdout/stderr for API keys, private keys, and tokens, redacting them before model context. | Data Breach Prevention |
+| 🔍 **AST & Regex Secret Scanner** | Scans tool output for API keys, private keys, and tokens and asks before sharing the original. | Data Breach Prevention |
 | 🌐 **Network Egress Gate** | Intercepts unapproved network connections and prompts for confirmation with wildcards. | Data Leak Prevention |
 | 🔒 **Absolute-Deny Tier** | Strict two-step confirmation required for high-risk keys (`~/.ssh`, `~/.aws`, `auth.json`). | Maximum Protection |
 | 📋 **Full JSONL Audit Trail** | Every allow, deny, ask, and redaction event is recorded to `~/.pi/agent/audit.log`. | Compliance & Auditing |
@@ -159,9 +159,9 @@ Once installed, the extension automatically loads whenever you launch `pi`. Chec
                    └────────────────────┬────────────────────┘
                                         ▼
 ┌────────────────────────────────────────────────────────────────────────┐
-│              Layer 3 / Auto Secure: Real-Time Content Redactor          │
-│  - Scans stdout/stderr & tool results for API keys, AWS & GitHub tokens│
-│  - Replaces exposed secrets with ***REDACTED*** before model context   │
+│              Layer 3 / Auto Secure: Sensitive Output Review            │
+│  - Scans stdout/stderr & tool results for API keys and other secrets   │
+│  - Keeps detected output private unless the user approves sharing     │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -169,8 +169,8 @@ Once installed, the extension automatically loads whenever you launch `pi`. Chec
    Wraps all `bash` commands in an unprivileged kernel container. Writes outside designated folders (`.` and `/tmp`) are refused by the kernel with `EROFS: Read-only file system`. Sensitive directories (`~/.ssh`, `~/.aws`, `~/.gnupg`) are masked. Network egress to unlisted domains is intercepted via a local proxy.
 2. **Layer 2 (In-Process Tool Guard):**
    Applies consistent policy rules to tools that run in-process within Pi (`read`, `grep`, `find`, `ls`, `write`, `edit`, `fetch_content`, `web_search`). Denied files are hidden from search listings before the LLM can observe them.
-3. **Layer 3 / Auto Secure (Sensitive Content Redactor):**
-   Operates before any tool output reaches the model's context window. Analyzes content using AST and regex pattern matchers for known tokens (OpenAI, Anthropic, GitHub, AWS, Stripe). If sensitive data is detected, the user can withhold it or have it redacted automatically.
+3. **Layer 3 / Auto Secure (Sensitive Output Review):**
+   Scans tool results before they reach the model or a calling `codemode` script. If a finding is detected, the user can keep the result private or release the original for that call. No redacted result is sent.
 
 ---
 
@@ -218,19 +218,21 @@ When an unlisted domain, `.env` file, or directory write is requested during an 
 ```
 - **Network Expiry Rule:** Domain prompts feature a 15-second countdown that **denies** like every other gate, so an unattended prompt cannot open egress. Pressing `↑` or `↓` immediately stops the countdown, returning complete control to Enter/Esc.
 
-### 3. Real-Time Token Leak Redaction Prompt
-```
-⚠  Sensitive information detected: API Secret Key
+### 3. Sensitive Output Review
+```text
+⚠  Sensitive information detected
 
     Tool     bash (node verify_service.js)
-    Finding  23: sk-(?!ant-)[A-Za-z0-9_-]
+    Finding  23: Authorization header contains a credential
     Question Should the AI be allowed to see it?
 
-  > No, keep private  (recommended)
-    Yes, allow
+  > No, keep it hidden (recommended)
+    Yes, show it this once
 ```
-- `Finding` prints the **complete** detected line and its line number — one `Finding` row per match when several secrets appear, with no truncation.
-- Choosing **No, keep private** replaces the token with `***REDACTED***` in the model's context window, preventing credentials from leaking to LLM providers.
+
+When a finding can be shown on a line, the prompt displays the original line to the user. **No**, Esc, or a timeout keeps the entire result private. **Yes** shares the original, which can then be saved in session history. No redacted result is sent.
+
+Image prompts show the file or capture source. Since the pixels aren't scanned, choose once or approve the exact image output for this conversation. A changed image or different source needs a new decision. This doesn't grant access to a folder or bypass filesystem rules.
 
 ---
 
@@ -294,7 +296,7 @@ jobs:
 When running in **Advanced Secure Mode** (`advanced-secure`), `auto-permission-system` continuously inspects tool payloads and command stdout/stderr:
 
 - **High-Confidence Credential Recognition:** Recognizes OpenAI API keys, Anthropic keys, AWS credentials (`AKIA...`), GitHub personal access tokens (`ghp_...`, `github_pat_...`), database URIs (`postgres://`, `mongodb://`), and RSA/OpenSSH private keys.
-- **Context Protection:** If a build command or tool outputs a secret, the system intercepts the stream and prompts the user or redacts the credential to `***REDACTED***`.
+- **Context Protection:** If a tool result may contain a secret, the prompt shows the finding to the user before any of that result is shared. Dismissal keeps it private; approval sends the original.
 - **Zero-Loss Model Feedback:** The language model is informed that sensitive information was masked, allowing the AI to continue its task without ever seeing or transmitting the actual secret.
 
 ---
@@ -462,18 +464,16 @@ still reads as that. The command may take up to 70 % of the width; past that the
 when nothing else fits. `blocked` / `denied` ride with the command, left of it, and the line ends
 where its text ends. Only the folded header names the last segment.
 
-A `codemode` call gets its own row too: a fixed `codemode` title with its timer, the script's first
-statement, and one line per inner call with that call's mark:
+A `codemode` group shows inner calls as they run. Bash children show the actual command instead of the tool name. After the group settles, Bash commands and blocked or denied children stay visible in compact view:
 
 ```text
-✓ codemode · 3s
-  └ await tools.searchTools("rank")
-  └ ✓ mcp:dev-radius:search rank
-  └ ✓ read src/config.ts
+✓ codemode · 1.2s
+  └ 2 commands
+    ├ ✓ $ git status --short
+    └ ✓ $ rg -n 'askThreshold' src/
 ```
 
-Inner calls are live (`…` while running, then `✓` or `✗`) and never become rows of their own, so a
-`codemode` run stays one row however many tools it calls.
+Multiline commands show their first line and a count of additional lines. The header still owns the only timer.
 
 A blocked or denied command is never silent: a single command says so on its row
 (`✗ Running 1 command denied`), and inside a group the word rides on the command line
@@ -561,10 +561,10 @@ grep '"finding"' ~/.pi/agent/audit.log | tail -n 10
 A selection of common questions is below.
 
 ### Is there a security extension for the Pi coding agent?
-Yes — this package. `pi install npm:auto-permission-system` adds a **security extension for the Pi coding agent**: an OS sandbox around `bash` (`bubblewrap` on Linux, `sandbox-exec` on macOS), an in-process tool guard over the built-in tools and MCP calls, secret redaction before tool output reaches the model, and a JSONL audit log of every decision. It is a Pi extension, not a Claude Code plugin, and it needs no account, API key or hosted service.
+Yes — this package. `pi install npm:auto-permission-system` adds a **security extension for the Pi coding agent**: an OS sandbox around `bash` (`bubblewrap` on Linux, `sandbox-exec` on macOS), an in-process tool guard over the built-in tools and MCP calls, user approval before sensitive tool output reaches the model, and a JSONL audit log of every decision. It is a Pi extension, not a Claude Code plugin, and it needs no account, API key or hosted service.
 
 ### What is the Pi agent permission system?
-The Pi permission system — also written “permission system for Pi” or “permissions for Pi” — is the policy engine in this package. One plain-JSON `sandbox.json` is enforced by two layers (the OS sandbox around `bash` and the in-process tool guard), with the Auto Secure redactor on top, ask-tier prompts for reads, writes, domains and MCP calls, a project-trust step, and an audit log. Every rule is readable and editable, and no allow or deny is ever decided by the model itself.
+The Pi permission system — also written “permission system for Pi” or “permissions for Pi” — is the policy engine in this package. One plain-JSON `sandbox.json` is enforced by two layers (the OS sandbox around `bash` and the in-process tool guard), with Auto Secure output review on top, ask-tier prompts for reads, writes, domains and MCP calls, a project-trust step, and an audit log. Every rule is readable and editable, and no allow or deny is ever decided by the model itself.
 
 ### How does Claude Auto Mode secure unattended runs?
 In headless mode (`pi -p` or subagent executions), interactive ask prompts cannot be presented to a human. Auto Permission System operates in a fail-closed posture: any tool call or bash command targeting an unlisted domain, credential file, or outside-project path is automatically blocked, and the refusal reason is provided to the agent and recorded in the audit log.
@@ -591,10 +591,10 @@ Pi ships its own tool blocks. This package adds the **Claude Code style tool vie
 No. The tool view is a renderer: it never reads or writes `sandbox.json`, and every allow/deny decision, ask prompt and audit entry is the same in `compact` and `full`. Switching views cannot make a blocked call run, and a blocked or denied call keeps its `✗` mark and the word `blocked` / `denied` on its row.
 
 ### What is “auto secure” mode?
-“Auto secure” is the `advanced-secure` permission mode (`/permission-mode` → **Advanced Secure**). It keeps every rule from the policy file and adds secret and credential detection, risk scoring for MCP tools, and real-time redaction of anything that looks like a token before the model sees it. It can only add asks or blocks; it never loosens a rule.
+“Auto secure” is the `advanced-secure` permission mode (`/permission-mode` → **Advanced Secure**). It keeps every rule from the policy file and adds secret and credential detection, risk scoring for MCP tools, and approval before detected credentials can reach the model. It can only add asks or blocks; it never loosens a rule.
 
 ### Does it protect PyPI credentials and `pip install` runs?
-Yes. `pypi-…` upload tokens are matched, hidden and redacted like any other credential, `~/.pypirc` asks before a read or a write in the shipped policy, and `pypi.org` / `*.pypi.org` are governed hosts, so a `pip install` cannot quietly ship your package index token to another endpoint. The same rules cover OpenAI, Anthropic, GitHub, AWS and Stripe credentials.
+Yes. `pypi-…` upload tokens are detected and withheld unless approved, like other recognized credentials, `~/.pypirc` asks before a read or a write in the shipped policy, and `pypi.org` / `*.pypi.org` are governed hosts, so a `pip install` cannot quietly ship your package index token to another endpoint. The same rules cover OpenAI, Anthropic, GitHub, AWS and Stripe credentials.
 
 ### How is this different from Claude Code's permission system?
 Claude Code's permission system belongs to Claude Code. This package implements the same ideas for the **Pi** coding agent as an extension: two enforced layers (OS sandbox + in-process tool guard), the same ask-tier prompts, project policy files with a trust step, a JSONL audit log, and a Claude-style compact tool view — all configurable through `sandbox.json`. It does not run, wrap or require Claude Code.
@@ -614,7 +614,7 @@ One spelling per thing, so a person and a model mean the same thing when they ta
 |---|---|---|
 | **Auto Permission System** | This package | npm `auto-permission-system`, GitHub `Navin009/auto-permission-system` |
 | **Pi** | The coding agent this package extends | Pi coding agent, `@earendil-works/pi-coding-agent`, [pi.dev](https://pi.dev) |
-| **Pi permission system** | The two enforced layers plus the redactor in this package | “security for Pi”, “permissions for Pi”, “permission system for Pi” |
+| **Pi permission system** | The two enforced layers plus sensitive output review in this package | “security for Pi”, “permissions for Pi”, “permission system for Pi” |
 | **Claude auto mode for Pi** | The autonomous, fail-closed posture (`outsideProject.read: "deny"`, `strictAllowlist: true`) | “Claude auto mode”, “safe auto mode”, “Claude-style auto mode” |
 | **Auto Secure** | The `advanced-secure` permission mode | “auto secure”, “secure it”, `advanced-secure` |
 | **Pi tool view** | The compact tool-call renderer | “Claude tool view for Pi”, “Claude-style tool view”, `/tool-view` |
@@ -627,7 +627,7 @@ One spelling per thing, so a person and a model mean the same thing when they ta
 |---|---|
 | **Layer 1** | The OS-level sandbox around `bash`: `bubblewrap` on Linux, `sandbox-exec` on macOS. Enforces write roots, deny-read paths and network egress from outside the agent process, so a block holds even when the model was not asked. |
 | **Layer 2** | The in-process tool guard: a `tool_call` hook that applies the same policy file to `read`, `grep`, `find`, `ls`, `write`, `edit`, `fetch_content`, `web_search` and MCP tools, and a `tool_result` hook that filters denied files out of search output. |
-| **Layer 3 / Auto Secure** | The content redactor: scans tool output for credential patterns and asks or redacts before the text reaches the model's context. |
+| **Layer 3 / Auto Secure** | The output gate: scans tool results and requires approval before sharing any flagged result with the model. |
 | **Permission mode** | `default` (rules only), `advanced-secure` (rules + secret detection + MCP risk scoring) or `YOLO` (every layer off). Chosen with `/permission-mode`, saved to the global `sandbox.json`. |
 | **`sandbox.json`** | The plain-JSON policy file. Merged from four places: the shipped default, the shipped Claude preset, the global file and the project file. |
 | **Ask tier** | A rule that prompts instead of blocking: read, write, domain or MCP call. Answers can last one call, one conversation, this project or all projects. |
@@ -677,7 +677,7 @@ This page is written to be quotable, and the machine-readable files next to it s
 ### Citing this project
 
 > Auto Permission System is an MIT-licensed extension for the Pi coding agent that adds a zero-trust
-> permission system — an OS sandbox for `bash`, an in-process tool guard, and secret redaction —
+> permission system — an OS sandbox for `bash`, an in-process tool guard, and sensitive output review —
 > plus a Claude-style compact tool view, installed with `pi install npm:auto-permission-system`.
 
 When naming the renderer, say **“the Pi tool view”** or **“the compact tool view in auto-permission-system”**: the compact rows are this package's rendering for Pi, not a Claude Code feature.

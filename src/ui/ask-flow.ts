@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { GrantScope } from "#core/index.ts";
 import { rememberNativeNote } from "#shared/gate-notes.ts";
 import { POLICY_NOTICE } from "#shared/messages.ts";
@@ -109,17 +110,21 @@ function queueTail(): Promise<unknown> {
 	return g[ASK_CHAIN_GLOBAL];
 }
 
-let holdingQueue = false;
+const promptScope = new AsyncLocalStorage<{ active: boolean }>();
 
 async function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-	if (holdingQueue) return fn();
-	const run = async (): Promise<T> => {
-		holdingQueue = true;
-		try {
-			return await fn();
-		} finally {
-			holdingQueue = false;
-		}
+	if (promptScope.getStore()?.active) return fn();
+
+	const run = (): Promise<T> => {
+		const scope = { active: true };
+
+		return promptScope.run(scope, async () => {
+			try {
+				return await fn();
+			} finally {
+				scope.active = false;
+			}
+		});
 	};
 	const queued = queueTail().then(run, run);
 	(globalThis as AskChainGlobal)[ASK_CHAIN_GLOBAL] = queued.then(
@@ -576,11 +581,11 @@ export const ExposureChoice = {
 	Block: "block",
 	TimedOut: "timed-out",
 	Allow: "allow",
-	ProgramSession: "program-session",
+	ImageSession: "image-session",
 } as const;
 export type ExposureChoice = (typeof ExposureChoice)[keyof typeof ExposureChoice];
 
-export async function askExposure(ctx: AskCtx, hits: string[], programId?: string): Promise<ExposureChoice> {
+export async function askExposure(ctx: AskCtx, hits: string[], imageOnly = false): Promise<ExposureChoice> {
 	const choices: Array<AskOptionItem & { choiceValue: ExposureChoice }> = [
 		{
 			value: "No, keep it hidden   (recommended)",
@@ -596,20 +601,26 @@ export async function askExposure(ctx: AskCtx, hits: string[], programId?: strin
 		},
 	];
 
-	if (programId) {
-		choices.push({
-			value: `Yes, all ${programId} output for this conversation`,
-			label: `Yes, all ${programId} output for this conversation`,
-			key: "s",
-			choiceValue: ExposureChoice.ProgramSession,
-		});
+	if (imageOnly) {
+		const sessionLabel = "Yes, allow this exact image output for this conversation";
+
+		choices.push({ value: sessionLabel, label: sessionLabel, key: "s", choiceValue: ExposureChoice.ImageSession });
 	}
 
-	const titleParts = [`${ICON.warn}  Sensitive information detected`, hits.join("\n\n")];
-	const { picked, expired } = await askSelect(ctx, titleParts.join("\n"), choices, undefined, {
+	const findingTitle = imageOnly ? "Review image before sharing" : "Sensitive information detected";
+	const displayHits = hits.map((hit) =>
+		hit.replace(/[\p{Cc}\p{Cf}]/gu, (char) => {
+			if (char === "\n" || char === "\t") return char;
+
+			return `\\u{${char.codePointAt(0)?.toString(16)}}`;
+		}),
+	);
+	const title = [`${ICON.warn}  ${findingTitle}`, ...displayHits].join("\n");
+	const note = imageOnly ? "Images aren't scanned for secrets. New or changed images ask again." : undefined;
+	const { picked, expired } = await askSelect(ctx, title, choices, undefined, {
 		footer: "Default: No",
 		question: "Question Should the AI be allowed to see it?",
-		note: "Note     you'll be asked again each time a secret shows up",
+		note: `${note ? `${note} ` : ""}Yes shares the original output with the AI and may save it in session history.`,
 	});
 
 	if (expired) {
@@ -619,11 +630,8 @@ export async function askExposure(ctx: AskCtx, hits: string[], programId?: strin
 	return choices.find((c) => c.value === picked)?.choiceValue ?? ExposureChoice.Block;
 }
 
-export function withheldNotice(subject: string): string {
-	return [
-		`${POLICY_NOTICE} Output from \`${subject}\` was hidden because it contains sensitive credentials.`,
-		"",
-		"The tool completed successfully, but the output is unavailable.",
-		"Continue with the available information, or ask the user to allow access if the output is needed.",
-	].join("\n");
+export function withheldNotice(subject: string, imageOnly = false): string {
+	const reason = imageOnly ? "the image was not approved for sharing" : "it may contain sensitive credentials";
+
+	return `${POLICY_NOTICE} Output from \`${subject}\` was hidden because ${reason}. Do not retry without the user's approval.`;
 }

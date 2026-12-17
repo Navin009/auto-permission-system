@@ -51,6 +51,15 @@ export function isPlaceholder(value: string): boolean {
 
 const WEAK_KEYS = new Set(["key"]);
 const WEAK_KEY_MIN_ENTROPY = 1.5;
+const NAMESPACED_IDENTIFIER = /^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/;
+
+export function isNamespacedIdentifier(value: string): boolean {
+	return NAMESPACED_IDENTIFIER.test(value);
+}
+
+export function isWeakSecretKey(key: string): boolean {
+	return WEAK_KEYS.has(key);
+}
 
 /**
  * A value that reads as an identifier, a namespaced path, or a file path —
@@ -81,7 +90,7 @@ function looksLikeIdentifierOrPath(value: string): boolean {
 export function looksLikeRealSecret(value: string, normalizedKey: string): boolean {
 	const trimmed = value.trim();
 	const isPasswordKey = PASSWORD_KEY_REGEX.test(normalizedKey);
-	const isWeakKey = WEAK_KEYS.has(normalizedKey);
+	const isWeakKey = isWeakSecretKey(normalizedKey);
 	const minLength = isPasswordKey ? 6 : 8;
 
 	if (trimmed.length < minLength) {

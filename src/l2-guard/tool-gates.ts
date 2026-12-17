@@ -53,7 +53,9 @@ export async function checkReadAccess(
 		isOutsideProject = denialReason !== null;
 	}
 
-	if (!denialReason && exposure === ReadExposure.Content) {
+	const needsAllowlistApproval = !denialReason && exposure === ReadExposure.Content;
+
+	if (needsAllowlistApproval) {
 		denialReason = notAllowedReadReason(canonicalPath, context.cwd, policy);
 	}
 
@@ -105,7 +107,7 @@ export async function checkReadAccess(
 			reason: denialReason,
 			overrideKind: "allowRead",
 			overrideValue: canonicalPath,
-			outside: isOutsideProject,
+			outside: isOutsideProject || needsAllowlistApproval,
 			spelled: spelledPath,
 			credentialOnly: isAskReadHit,
 		},

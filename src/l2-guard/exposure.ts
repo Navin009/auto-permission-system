@@ -1,6 +1,7 @@
 /** Advanced Secure output gate (ADR-018, ADR-042). Pure: no pi, no fs. */
 
 import { scanToolOutput } from "#detect/index.ts";
+import type { ToolResultEvent } from "@earendil-works/pi-coding-agent";
 
 export interface Exposure {
 	/** Finding types, e.g. ["SECRET_ASSIGNMENT"]. Empty means clean. */
@@ -14,12 +15,7 @@ const ROW_LABEL = {
 	finding: "Finding  ",
 };
 
-/**
- * A data block (an image, a base64 attachment) carries bytes the text scanner
- * never sees, so it is reported as unscannable rather than forwarded silently.
- * `read` is the one tool that returns such blocks on purpose, so it is exempt.
- */
-const NON_TEXT_TYPE = "NON_TEXT_OUTPUT";
+export const NON_TEXT_TYPE = "NON_TEXT_OUTPUT";
 
 export interface ExposureOptions {
 	flagNonText?: boolean;
@@ -27,7 +23,7 @@ export interface ExposureOptions {
 
 function nonTextRow(block: { type: string; mimeType?: string; data?: string }): string {
 	const label = block.mimeType ?? block.type;
-	const byteCount = block.data?.length ?? 0;
+	const byteCount = Buffer.byteLength(block.data ?? "", "base64");
 
 	return `${ROW_LABEL.finding}${label} payload, ${byteCount} bytes, not scannable`;
 }
@@ -82,11 +78,65 @@ export function collectExposure(
 		}
 	}
 
-	const visibleRows = evidenceRows.length > 0 ? evidenceRows : [...findingRows];
+	const visibleRows = [...evidenceRows, ...findingRows];
 
 	if (types.size === 0 || visibleRows.length === 0) return { types: [...types], hits: [] };
 
 	const lines = [`${ROW_LABEL.tool}${subject}`, ...visibleRows];
 
 	return { types: [...types], hits: [lines.join("\n")] };
+}
+
+export function inspectStructuredResult(
+	value: ToolResultEvent["structuredContent"],
+	content: ToolResultEvent["content"],
+): ToolResultEvent["structuredContent"] {
+	if (!value || typeof value !== "object" || !("content" in value) || !Array.isArray(value.content)) return value;
+
+	const images = content.filter((block) => block.type === "image");
+
+	if (!images.length) return value;
+
+	const originalBlocks: readonly Exclude<ToolResultEvent["structuredContent"], undefined>[] = value.content;
+	const blocks = originalBlocks.map((block) => {
+		if (!block || typeof block !== "object" || !("type" in block) || block.type !== "image") return block;
+
+		const isAttachedImage = images.some((image) => image.mimeType === block.mimeType && image.data === block.data);
+
+		if (!isAttachedImage) return block;
+
+		const { data: attachedImageData, ...metadata } = block;
+		void attachedImageData;
+
+		return metadata;
+	});
+
+	return { ...value, content: blocks };
+}
+
+export function collectMetadataExposure(value: unknown, subject: string): Exposure {
+	if (value === undefined || value === null) return { types: [], hits: [] };
+
+	const scan = scanToolOutput({ output: value, redact: false });
+
+	if (scan.decision !== "ask") return { types: [], hits: [] };
+
+	const rows = scan.findings.map((finding) => {
+		const location = finding.path ? ` (${finding.path})` : "";
+
+		return `${ROW_LABEL.finding}${finding.label}${location}`;
+	});
+
+	if (!scan.skipped && !scan.truncated) {
+		try {
+			rows.push(`${ROW_LABEL.finding}${JSON.stringify(value)}`);
+		} catch {
+			rows.push(`${ROW_LABEL.finding}Result could not be previewed.`);
+		}
+	}
+
+	return {
+		types: [...new Set(scan.findings.map((finding) => finding.type))],
+		hits: [[`${ROW_LABEL.tool}${subject}`, ...rows].join("\n")],
+	};
 }

@@ -1,31 +1,28 @@
+import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import type { ExtensionContext, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
 import { filterGrepOutput } from "#core/index.ts";
 import { redactText } from "#detect/index.ts";
-import { collectExposure } from "./exposure.ts";
-import { askExposure, ExposureChoice, formatTimeoutNote, withheldNotice } from "#ui/ask-flow.ts";
+import { collectExposure, collectMetadataExposure, inspectStructuredResult, NON_TEXT_TYPE } from "./exposure.ts";
+import { askExposure, ExposureChoice, formatTimeoutNote, withheldNotice, type AskCtx } from "#ui/ask-flow.ts";
 import { audit } from "#shared/audit.ts";
 import { rememberGateNote } from "#shared/gate-notes.ts";
 import { canonicalize, isAskRead, isDeniedRead } from "./matching.ts";
-import { grantProgramOutputSession, isProgramOutputGranted } from "./program-grants.ts";
 import type { Policy } from "./policy.ts";
-import type { UICtx } from "./prompts.ts";
 import { GUARD_NAME } from "#shared/messages.ts";
 
-const programIdByCallId = new Map<string, string>();
 const shownAllowNotices = new Set<string>();
+const imageGrants = new Set<string>();
+const approvedChildImages = new Map<string, Set<string>>();
 
 export function clearAllowNotices(): void {
 	shownAllowNotices.clear();
 }
 
-export function recordProgramIdForCall(toolCallId: string, programId: string): void {
-	programIdByCallId.set(toolCallId, programId);
-}
-
-export function clearProgramIds(): void {
-	programIdByCallId.clear();
+export function clearImageGrants(): void {
+	imageGrants.clear();
+	approvedChildImages.clear();
 }
 
 export function filterGrepToolResult(
@@ -112,7 +109,7 @@ export function filterGrepToolResult(
 }
 
 function resolveOutputSubject(rawInput: Record<string, unknown>, toolName: string): string {
-	const rawPath = rawInput.path ?? rawInput.file_path;
+	const rawPath = rawInput.path ?? rawInput.file_path ?? rawInput.filePath;
 
 	if (typeof rawPath === "string" && rawPath) {
 		return rawPath;
@@ -127,7 +124,34 @@ function resolveOutputSubject(rawInput: Record<string, unknown>, toolName: strin
 		return `bash (${redactText(commandInput).text})`;
 	}
 
+	if (toolName === "mcp__chrome_devtools__take_screenshot" && typeof rawInput.pageId === "number") {
+		return `Browser screenshot (page ${rawInput.pageId})`;
+	}
+
 	return toolName;
+}
+
+function fingerprintImages(event: ToolResultEvent): string[] {
+	const fingerprints: string[] = [];
+
+	for (const block of event.content) {
+		if (block.type === "text") continue;
+		if (block.type !== "image" || !block.data) return [];
+
+		const hash = createHash("sha256").update(JSON.stringify(block.mimeType)).update(block.data);
+
+		fingerprints.push(hash.digest("hex"));
+	}
+
+	return fingerprints;
+}
+
+function rememberApprovedChildImages(parentCallId: string, fingerprints: string[]): void {
+	const approved = approvedChildImages.get(parentCallId) ?? new Set<string>();
+
+	for (const fingerprint of fingerprints) approved.add(fingerprint);
+
+	approvedChildImages.set(parentCallId, approved);
 }
 
 export async function gateSensitiveToolOutput(
@@ -135,81 +159,73 @@ export async function gateSensitiveToolOutput(
 	context: ExtensionContext,
 	policy: Policy,
 ): Promise<ToolResultEventResult | undefined> {
-	if (policy.mode !== "advanced-secure") {
-		return undefined;
+	if (policy.mode !== "advanced-secure") return undefined;
+
+	const subject = resolveOutputSubject(event.input ?? {}, event.toolName);
+	const content = collectExposure(event.content, subject, { flagNonText: true });
+	const structuredContent = inspectStructuredResult(event.structuredContent, event.content);
+	const structured = collectMetadataExposure(structuredContent, `${subject} (structured result)`);
+	const details = collectMetadataExposure(event.details, `${subject} (result details)`);
+	const findings = [...new Set([...content.types, ...structured.types, ...details.types])];
+
+	const alreadyApproved = approvedChildImages.get(event.toolCallId);
+	approvedChildImages.delete(event.toolCallId);
+
+	if (!findings.length) return undefined;
+
+	const imageOnly = findings.every((type) => type === NON_TEXT_TYPE);
+	const fingerprints = imageOnly ? fingerprintImages(event) : [];
+	const grantKey = fingerprints.length ? JSON.stringify([event.toolName, subject, fingerprints]) : undefined;
+	const hasImageGrant = context.hasUI && grantKey !== undefined && imageGrants.has(grantKey);
+	const isApprovedForward =
+		context.hasUI && fingerprints.length > 0 && fingerprints.every((fingerprint) => alreadyApproved?.has(fingerprint));
+	const noteCallId = event.parentToolCallId ?? event.toolCallId;
+	const hits = [...content.hits, ...structured.hits, ...details.hits];
+	let userChoice: ExposureChoice = ExposureChoice.Block;
+
+	if (hasImageGrant) {
+		userChoice = ExposureChoice.ImageSession;
+	} else if (isApprovedForward) {
+		userChoice = ExposureChoice.Allow;
+	} else if (context.hasUI !== false) {
+		// SAFETY: Pi supplies the selector methods used by the narrower prompt context.
+		const askContext = context as unknown as AskCtx;
+		userChoice = await askExposure(askContext, hits, grantKey !== undefined);
 	}
 
-	const programId = event.toolCallId ? programIdByCallId.get(event.toolCallId) : undefined;
+	if (userChoice === ExposureChoice.Allow || (userChoice === ExposureChoice.ImageSession && grantKey)) {
+		const isImageSession = userChoice === ExposureChoice.ImageSession;
 
-	if (programId && isProgramOutputGranted(programId)) {
+		if (isImageSession && grantKey) imageGrants.add(grantKey);
+
+		if (event.parentToolCallId && fingerprints.length) {
+			rememberApprovedChildImages(event.parentToolCallId, fingerprints);
+		}
+
+		if (isApprovedForward) return undefined;
+
+		let decision = isImageSession ? "session" : "yes";
+
+		if (hasImageGrant) decision = "session-grant";
+
 		audit({
 			layer: 2,
 			tool: event.toolName,
-			decision: "session-grant",
-			grant: programId,
+			decision,
 			note: "advanced-secure-output",
+			findings,
 			cwd: context.cwd,
 		});
 
-		return undefined;
-	}
+		const allowNotice = isImageSession
+			? "Output permitted: this exact image output is allowed for this conversation."
+			: `Output permitted: allowed ${event.toolName} output for this call.`;
 
-	const rawInput = (event.input ?? {}) as Record<string, unknown>;
-	const subject = resolveOutputSubject(rawInput, event.toolName);
+		rememberGateNote(noteCallId, allowNotice);
 
-	const { types, hits } = collectExposure(event.content, subject, { flagNonText: event.toolName !== "read" });
-
-	if (!types.length) {
-		return undefined;
-	}
-
-	const findings = types;
-	const uiContext =
-		/* SAFETY: pi's ctx carries cwd/UI at runtime; the local type only names the members used. */
-		context as unknown as UICtx;
-
-	const userChoice = uiContext.hasUI === false ? "block" : await askExposure(uiContext, hits, programId);
-	const noteCallId = event.parentToolCallId ?? event.toolCallId;
-
-	if (userChoice === "allow" || userChoice === "program-session") {
-		if (userChoice === "program-session" && programId) {
-			grantProgramOutputSession(programId);
-
-			audit({
-				layer: 2,
-				tool: event.toolName,
-				decision: "session",
-				grant: programId,
-				note: "advanced-secure-output",
-				findings,
-				cwd: context.cwd,
-			});
-
-			const grantNotice = `Output permitted: allowed all ${programId} output for this conversation.`;
-
-			rememberGateNote(noteCallId, grantNotice);
-
-			if (!noteCallId) {
-				context.ui.notify(grantNotice, "info");
-			}
-		} else {
-			audit({
-				layer: 2,
-				tool: event.toolName,
-				decision: "yes",
-				note: "advanced-secure-output",
-				findings,
-				cwd: context.cwd,
-			});
-
-			const allowNotice = `Output permitted: allowed ${event.toolName} output for this call.`;
-
-			rememberGateNote(noteCallId, allowNotice);
-
-			if (!noteCallId && !shownAllowNotices.has(allowNotice)) {
-				shownAllowNotices.add(allowNotice);
-				context.ui.notify(allowNotice, "info");
-			}
+		if (!noteCallId && !shownAllowNotices.has(allowNotice)) {
+			shownAllowNotices.add(allowNotice);
+			context.ui.notify(allowNotice, "info");
 		}
 
 		return undefined;
@@ -226,9 +242,10 @@ export async function gateSensitiveToolOutput(
 		cwd: context.cwd,
 	});
 
-	const protectedNotice = isTimedOut
-		? `Sensitive data protected: ${event.toolName} output was hidden from the AI (${formatTimeoutNote().toLowerCase()}).`
-		: `Sensitive data protected: ${event.toolName} output was hidden from the AI (potential secrets detected).`;
+	let reason = imageOnly ? "image sharing not approved" : "potential secrets detected";
+
+	if (isTimedOut) reason = formatTimeoutNote().toLowerCase();
+	const protectedNotice = `Sensitive data protected: ${event.toolName} output was hidden from the AI (${reason}).`;
 
 	rememberGateNote(noteCallId, protectedNotice);
 
@@ -236,5 +253,8 @@ export async function gateSensitiveToolOutput(
 		context.ui.notify(protectedNotice, "warning");
 	}
 
-	return { content: [{ type: "text" as const, text: withheldNotice(subject) }] };
+	return {
+		content: [{ type: "text", text: withheldNotice(event.toolName, imageOnly) }],
+		details: null,
+	};
 }

@@ -118,7 +118,12 @@ export default function (pi: ExtensionAPI) {
 			return;
 		}
 
-		rememberNestedEnd(event.parentToolCallId, event.toolCallId, event.isError);
+		const content: readonly { type: string; text?: string }[] = event.result.content;
+		const errorText = event.isError
+			? content.flatMap((block) => (block.type === "text" ? [block.text ?? ""] : [])).join("\n")
+			: "";
+
+		rememberNestedEnd(event.parentToolCallId, event.toolCallId, event.isError, errorText);
 		repaintCurrentGroup();
 	});
 

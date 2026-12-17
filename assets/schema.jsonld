@@ -25,7 +25,7 @@
         "macOS",
         "Windows"
       ],
-      "description": "Zero-trust permission system and Claude-style tool view for the Pi coding agent: an OS sandbox for bash, an in-process tool guard, secret redaction, permission modes, ask prompts and a JSONL audit log.",
+      "description": "Zero-trust permission system and Claude-style tool view for the Pi coding agent: an OS sandbox for bash, an in-process tool guard, sensitive output review, permission modes, ask prompts and a JSONL audit log.",
       "url": "https://github.com/Navin009/auto-permission-system",
       "codeRepository": "https://github.com/Navin009/auto-permission-system",
       "downloadUrl": "https://www.npmjs.com/package/auto-permission-system",
@@ -66,14 +66,14 @@
         "sandbox",
         "tool-guard",
         "secret-scanning",
-        "credential-redaction",
+        "sensitive-output-approval",
         "mcp-security",
         "audit-log"
       ],
       "featureList": [
         "Layer 1 OS sandbox for bash (bubblewrap on Linux, sandbox-exec on macOS)",
         "Layer 2 in-process tool guard for read, grep, find, ls, write, edit, fetch_content, web_search and MCP tools",
-        "Layer 3 Auto Secure secret and credential redaction before the model sees tool output",
+        "Layer 3 Auto Secure reviews tool results and keeps detected credentials private unless the user approves sharing",
         "Ask-tier prompts with per-call, per-conversation, per-project and global persistence",
         "Absolute-deny tier for ~/.ssh, ~/.gnupg, ~/.aws, *.pem, *.key and ~/.pi/agent/auth.json",
         "Project policy trust: an untrusted .pi/sandbox.json may only tighten the policy",
@@ -111,7 +111,7 @@
           "name": "What is the Pi permission system?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "A policy engine enforced in two layers plus a redactor: an OS sandbox around bash (bubblewrap on Linux, sandbox-exec on macOS), an in-process tool guard for read, grep, find, ls, write, edit, fetch_content, web_search and MCP tools, and a scan that hides credentials in tool output before the model reads it."
+            "text": "A policy engine enforced in two layers plus sensitive output review: an OS sandbox around bash (bubblewrap on Linux, sandbox-exec on macOS), an in-process tool guard for read, grep, find, ls, write, edit, fetch_content, web_search and MCP tools, and a scan that requires approval before the model sees detected credentials."
           }
         },
         {
@@ -135,7 +135,7 @@
           "name": "What is auto secure mode?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The advanced-secure permission mode: it keeps every policy rule and adds secret and credential detection, MCP risk scoring and real-time redaction, and can only add asks or blocks, never loosen one. Choose it with /permission-mode."
+            "text": "The advanced-secure permission mode: it keeps every policy rule and adds secret and credential detection, MCP risk scoring and sensitive output review, and can only add asks or blocks, never loosen one. Choose it with /permission-mode."
           }
         },
         {
@@ -143,7 +143,7 @@
           "name": "Does it work on Windows?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Layers 2 and 3 are platform independent, so the tool guard and the secret redactor run on Windows. Layer 1 (the OS sandbox for bash) requires bubblewrap and socat on Linux or the built-in sandbox-exec on macOS."
+            "text": "Layers 2 and 3 are platform independent, so the tool guard and sensitive output review run on Windows. Layer 1 (the OS sandbox for bash) requires bubblewrap and socat on Linux or the built-in sandbox-exec on macOS."
           }
         },
         {
@@ -151,7 +151,7 @@
           "name": "Is there a security extension for the Pi coding agent?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. auto-permission-system is a security extension for the Pi coding agent, installed with pi install npm:auto-permission-system. It adds an OS sandbox around bash (bubblewrap on Linux, sandbox-exec on macOS), an in-process tool guard over the built-in tools and MCP calls, secret redaction before tool output reaches the model, and a JSONL audit log of every decision. It is a Pi extension, not a Claude Code plugin, and requires no account, API key or hosted service."
+            "text": "Yes. auto-permission-system is a security extension for the Pi coding agent, installed with pi install npm:auto-permission-system. It adds an OS sandbox around bash (bubblewrap on Linux, sandbox-exec on macOS), an in-process tool guard over the built-in tools and MCP calls, approval before sensitive tool output reaches the model, and a JSONL audit log of every decision. It is a Pi extension, not a Claude Code plugin, and requires no account, API key or hosted service."
           }
         },
         {
@@ -159,7 +159,7 @@
           "name": "What is the Pi agent permission system?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The Pi permission system (also written permission system for Pi or permissions for Pi) is one plain-JSON sandbox.json enforced by two layers: the OS sandbox around bash and the in-process tool guard, with the Auto Secure redactor on top, ask-tier prompts for reads, writes, domains and MCP calls, a project-trust step, and an audit log. Every rule is readable and editable, and no allow or deny is decided by the model."
+            "text": "The Pi permission system (also written permission system for Pi or permissions for Pi) is one plain-JSON sandbox.json enforced by two layers: the OS sandbox around bash and the in-process tool guard, with Auto Secure output review on top, ask-tier prompts for reads, writes, domains and MCP calls, a project-trust step, and an audit log. Every rule is readable and editable, and no allow or deny is decided by the model."
           }
         },
         {

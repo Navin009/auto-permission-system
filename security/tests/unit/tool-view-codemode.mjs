@@ -258,6 +258,40 @@ const afterShellGroup = joinRowGroup({
 check('a shell call after codemode starts a separate group', afterShellGroup !== liveGroup);
 
 resetRowGroups();
+resetNestedCalls();
+rememberNestedStart(
+	'commands',
+	'commands/1',
+	'bash',
+	{ timeout: 30, command: 'git status --short' },
+);
+rememberNestedStart(
+	'commands',
+	'commands/2',
+	'bash',
+	{ command: 'printf "two  spaces"\ngit diff --stat' },
+);
+rememberNestedEnd('commands', 'commands/1', false);
+rememberNestedEnd('commands', 'commands/2', true, 'Tool call blocked by policy: test rule');
+
+const commandArgs = { code: 'await runChecks()' };
+const commandGroup = settleRowGroup({
+	toolCallId: 'commands',
+	kind: RowKind.Codemode,
+	target: rowTarget('codemode', commandArgs),
+	status: ToolStatus.Ok,
+	durationMilliseconds: 1_200,
+	invalidate: () => {},
+	subLines: codemodeSubLines('commands', commandArgs),
+});
+const commandLines = linesOf(commandGroup).map(lineText);
+check('settled codemode summarizes Bash calls as commands', commandLines[1].includes('2 commands'));
+check('settled codemode shows the actual command instead of whichever argument came first', commandLines[2].includes('$ git status --short'));
+check('multiline commands show their first line and indicate the rest', commandLines[3].includes('$ printf "two  spaces" (+1 line)'));
+check('a blocked nested command says so in its own row', commandLines[3].endsWith(' · blocked'));
+check('nested command rows do not repeat the group timer', commandLines.slice(1).every((line) => !line.includes('1.2s')));
+
+resetRowGroups();
 resetThinking();
 Date.now = realNow;
 

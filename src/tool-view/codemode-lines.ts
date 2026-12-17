@@ -1,16 +1,10 @@
 import type { SubLineSummary } from "#core/tool-view/row-group.ts";
 import { scriptLine } from "#core/tool-view/script-line.ts";
-import { ToolStatus } from "#core/tool-view/status.ts";
 import { nestedCallsFor, type NestedCall } from "./nested-calls.ts";
 
 const SCRIPT_ARGUMENT = "code";
 const SPACE = " ";
-
-const STATUS_BY_NESTED_CALL: Readonly<Record<NestedCall["status"], ToolStatus>> = {
-	running: ToolStatus.Running,
-	ok: ToolStatus.Ok,
-	error: ToolStatus.Failed,
-};
+const SHELL_LABEL = "$";
 
 export function codemodeSubLines(
 	toolCallId: string,
@@ -38,7 +32,7 @@ export function mergeNestedSubLines(
 		...leadingScript,
 		...calls.map((call) => ({
 			text: nestedCallText(call),
-			status: STATUS_BY_NESTED_CALL[call.status],
+			status: call.status,
 			kind: "call" as const,
 			toolName: call.name,
 			detail: call.detail || undefined,
@@ -53,5 +47,6 @@ function scriptPreview(args: Record<string, unknown> | undefined): string {
 }
 
 function nestedCallText(call: NestedCall): string {
-	return call.detail ? `${call.name}${SPACE}${call.detail}` : call.name;
+	const name = call.name === "bash" && call.detail ? SHELL_LABEL : call.name;
+	return call.detail ? `${name}${SPACE}${call.detail}` : name;
 }

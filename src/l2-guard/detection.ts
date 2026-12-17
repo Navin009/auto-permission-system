@@ -1,5 +1,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { evaluateMcpCall, type JsonSchemaLike, type McpPolicy, type McpToolAnnotations } from "#detect/index.ts";
+import {
+	ARGO_SYNC_TOOL,
+	evaluateMcpCall,
+	type JsonSchemaLike,
+	type McpPolicy,
+	type McpToolAnnotations,
+} from "#detect/index.ts";
 import { askMain, formatTimeoutNote, MainChoice, notifyPromptTimeout, type PromptField } from "#ui/ask-flow.ts";
 import { promptField } from "#ui/prompt-spec.ts";
 import { audit } from "#shared/audit.ts";
@@ -24,11 +30,11 @@ export async function askDetectionConfirmation(
 	kind: "read" | "tool",
 	subject: string,
 	reason: string,
-	details?: { toolCallId?: string; extraBlock?: string },
+	details?: { toolCallId?: string; extraBlock?: string; onceOnly?: boolean },
 ): Promise<{ block: true; reason: string } | null> {
 	const grantKey = `${kind}:${subject}`;
 
-	if (detectionGrants.has(grantKey)) {
+	if (!details?.onceOnly && detectionGrants.has(grantKey)) {
 		rememberNativeNote(details?.toolCallId, `Allowed for this conversation (${subject})`);
 		return null;
 	}
@@ -51,7 +57,10 @@ export async function askDetectionConfirmation(
 	const fields: PromptField[] = [
 		promptField(kind === "read" ? "File" : "Tool", subject),
 		promptField("Why", reason),
-		promptField("Note", "can only be allowed for this conversation or once"),
+		promptField(
+			"Note",
+			details?.onceOnly ? "can only be allowed for this call" : "can only be allowed for this conversation or once",
+		),
 	];
 
 	if (details?.extraBlock) {
@@ -62,7 +71,7 @@ export async function askDetectionConfirmation(
 		context,
 		dialogHeader,
 		{ fields },
-		{ session: true, remember: false, icon: kind === "read" ? "cred" : "warn" },
+		{ session: !details?.onceOnly, remember: false, icon: kind === "read" ? "cred" : "warn" },
 	);
 
 	if (choice === "once") {
@@ -80,7 +89,7 @@ export async function askDetectionConfirmation(
 		return null;
 	}
 
-	if (choice === "session") {
+	if (choice === "session" && !details?.onceOnly) {
 		detectionGrants.add(grantKey);
 
 		audit({
@@ -175,5 +184,9 @@ export async function detectMcpAsk(
 		}
 	}
 
-	return askDetectionConfirmation(context, "tool", toolName, evaluation.summary, { toolCallId, extraBlock });
+	return askDetectionConfirmation(context, "tool", toolName, evaluation.summary, {
+		toolCallId,
+		extraBlock,
+		onceOnly: toolName === ARGO_SYNC_TOOL || evaluation.reason === "POLICY_ASK",
+	});
 }

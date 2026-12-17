@@ -102,7 +102,9 @@ check('askMain serializes overlapping prompts in FIFO order', maxActive === 1 &&
 		select: async (t, o) => {
 			currentActive++;
 			peakActive = Math.max(peakActive, currentActive);
-			order.push(t.startsWith('A screen 1') ? 'A1' : t.startsWith('B screen 1') ? 'B1' : 'A2');
+			if (t.startsWith('A screen 1')) order.push('A1');
+			else if (t.startsWith('B screen 1')) order.push('B1');
+			else order.push('A2');
 			if (t.startsWith('A screen 1')) {
 				currentActive--;
 				return 'Yes, always\u2026';
@@ -227,23 +229,17 @@ check('askExposure undefined → block', (await askExposure({ hasUI: true, ui: {
 check('askExposure pick allow → allow', (await askExposure({ hasUI: true, ui: { select: async (_t, o) => o[1] } }, [hit])) === 'allow');
 check('askExposure pick block → block', (await askExposure({ hasUI: true, ui: { select: async (_t, o) => o[0] } }, [hit])) === 'block');
 
-const expOptsWithProg = await optionsOf((ctx) => askExposure(ctx, [hit], 'composio'));
-check(
-	'askExposure +programId: 3 options, session-grant row added',
-	expOptsWithProg.length === 3 && expOptsWithProg[2] === 'Yes, all composio output for this conversation',
-);
-const pickProgramSession = async (idx) => askExposure({ hasUI: true, ui: { select: async (_t, o) => o[idx] } }, [hit], 'composio');
-check('askExposure +programId o0 → block', (await pickProgramSession(0)) === 'block');
-check('askExposure +programId o1 → allow', (await pickProgramSession(1)) === 'allow');
-check('askExposure +programId o2 → program-session', (await pickProgramSession(2)) === 'program-session');
-check(
-	'askExposure +programId undefined → block',
-	(await askExposure({ hasUI: true, ui: { select: async () => undefined } }, [hit], 'aws')) === 'block',
-);
+const imageOptions = await optionsOf((ctx) => askExposure(ctx, [hit], true));
+check('image exposure offers an exact-image conversation grant', imageOptions[2]?.includes('exact image output'));
+const pickImageOption = async (index) => askExposure({ hasUI: true, ui: { select: async (title, options) => options[index] } }, [hit], true);
+check('image exposure can be kept private', (await pickImageOption(0)) === 'block');
+check('image exposure can be approved once', (await pickImageOption(1)) === 'allow');
+check('image exposure can be approved for this conversation', (await pickImageOption(2)) === 'image-session');
+check('dismissing image exposure keeps it private', (await pickImageOption(3)) === 'block');
 
 const notice = withheldNotice('config.env');
 check('withheldNotice: names the subject', notice.includes('config.env') && (notice.includes('hidden') || notice.includes('withheld')));
-check('withheldNotice: says the tool completed', notice.includes('completed successfully') && notice.includes('output is unavailable'));
+check('withheldNotice: tells the agent not to retry', notice.includes('Do not retry'));
 check('ask timeout defaults to 15s', ASK_TIMEOUT_MS === 15_000);
 
 {

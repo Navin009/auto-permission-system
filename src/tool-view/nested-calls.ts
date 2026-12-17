@@ -1,10 +1,14 @@
-export type NestedCallStatus = "running" | "ok" | "error";
+import { statusFromResult, ToolStatus } from "#core/tool-view/status.ts";
+
+const SHELL_TOOL = "bash";
+const COMMAND_LINE_BREAK = /\r?\n/;
+const TERMINAL_CONTROL = /\p{Cc}/gu;
 
 export interface NestedCall {
 	toolCallId: string;
 	name: string;
 	detail: string;
-	status: NestedCallStatus;
+	status: ToolStatus;
 }
 
 const ARGUMENT_PREVIEW_LENGTH = 40;
@@ -28,20 +32,25 @@ export function rememberNestedStart(
 	calls.push({
 		toolCallId,
 		name: toolName,
-		detail: argumentPreview(args),
-		status: "running",
+		detail: argumentPreview(toolName, args),
+		status: ToolStatus.Running,
 	});
 	callsByParent.set(parentToolCallId, calls);
 }
 
-export function rememberNestedEnd(parentToolCallId: string, toolCallId: string, isError: boolean): void {
+export function rememberNestedEnd(
+	parentToolCallId: string,
+	toolCallId: string,
+	isError: boolean,
+	errorText = EMPTY,
+): void {
 	const call = callsByParent.get(parentToolCallId)?.find((candidate) => candidate.toolCallId === toolCallId);
 
 	if (!call) {
 		return;
 	}
 
-	call.status = isError ? "error" : "ok";
+	call.status = statusFromResult(isError, errorText);
 }
 
 export function nestedCallsFor(parentToolCallId: string): readonly NestedCall[] {
@@ -52,12 +61,22 @@ export function resetNestedCalls(): void {
 	callsByParent = new Map<string, NestedCall[]>();
 }
 
-function argumentPreview(args: unknown): string {
-	if (args === null || typeof args !== "object") {
-		return EMPTY;
+function argumentPreview(toolName: string, args: unknown): string {
+	if (args === null || typeof args !== "object") return EMPTY;
+
+	const argumentsByName = args as Record<string, unknown>;
+
+	if (toolName === SHELL_TOOL && typeof argumentsByName.command === "string") {
+		const lines = argumentsByName.command.trim().split(COMMAND_LINE_BREAK);
+		const firstLine = lines[0].replace(TERMINAL_CONTROL, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
+		const trailingCount = lines.length - 1;
+		const lineLabel = trailingCount === 1 ? "line" : "lines";
+		const suffix = trailingCount ? ` (+${trailingCount} ${lineLabel})` : EMPTY;
+
+		return `${firstLine}${suffix}`;
 	}
 
-	for (const value of Object.values(args as Record<string, unknown>)) {
+	for (const value of Object.values(argumentsByName)) {
 		if (typeof value === "string" && value.trim()) {
 			return shorten(value.trim());
 		}

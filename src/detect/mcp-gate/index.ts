@@ -10,4 +10,4 @@ export {
 	MCP_OPAQUE_TOOL_SCORE,
 	MCP_UNKNOWN_BASE_SCORE,
 } from "./constants.ts";
-export { evaluateMcpCall } from "./evaluate.ts";
+export { ARGO_SYNC_TOOL, evaluateMcpCall } from "./evaluate.ts";

@@ -26,6 +26,21 @@ import {
 import type { McpClassification, McpDecision, McpFinding, McpGateInput, McpGateResult } from "./types.ts";
 import { CLASSIFICATION_RANK, classifyDescription, classifyName, stripServerPrefix, tokenize } from "./verbs.ts";
 
+export const ARGO_SYNC_TOOL = "mcp__argocd__sync_application";
+
+const ARGO_DRY_RUN_TEXT_ARGUMENTS = new Set(["applicationName", "applicationNamespace", "argocdBaseUrl", "revision"]);
+
+function isPlainArgoDryRun(args: Record<string, unknown> | undefined): boolean {
+	if (args?.dryRun !== true || typeof args.applicationName !== "string" || !args.applicationName.trim()) return false;
+
+	return Object.entries(args).every(([key, value]) => {
+		if (key === "dryRun") return value === true;
+		if (key === "prune") return value === false;
+
+		return ARGO_DRY_RUN_TEXT_ARGUMENTS.has(key) && typeof value === "string";
+	});
+}
+
 export function evaluateMcpCall(input: McpGateInput): McpGateResult {
 	const policy = input.policy ?? {};
 	const askThreshold = policy.askThreshold ?? MCP_DEFAULT_ASK_THRESHOLD;
@@ -58,6 +73,14 @@ export function evaluateMcpCall(input: McpGateInput): McpGateResult {
 		policy.allowPrefixes?.some((prefix) => lowered.startsWith(prefix.toLowerCase()))
 	) {
 		return baseResult("allow", "unknown", 0, "POLICY_ALLOW", [], `${toolName} is explicitly allowed by policy`);
+	}
+
+	if (toolName === ARGO_SYNC_TOOL) {
+		if (isPlainArgoDryRun(input.call?.arguments)) {
+			return baseResult("allow", "mutating", 0, "DRY_RUN", [], "Argo CD dry run: no changes will be applied");
+		}
+
+		return baseResult("ask", "mutating", 100, "ARGO_SYNC", [], "Argo CD sync: may apply changes to the application");
 	}
 
 	const operationName = stripServerPrefix(toolName);

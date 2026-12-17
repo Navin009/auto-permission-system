@@ -28,7 +28,7 @@ import {
 	type SubLineSummary,
 } from "./row-group-types.ts";
 import { splitShellOperatorSegments } from "./shell-segments.ts";
-import { statusMark, ToolStatus } from "./status.ts";
+import { statusMark, statusWord, ToolStatus } from "./status.ts";
 import { displayShellCommand, fitCommand, fitPathTarget, fitTarget, shortenDisplayPath } from "./target-summary.ts";
 
 interface ChildLinePlacement {
@@ -318,7 +318,17 @@ function shouldExpandRowSubLines(summary: RowGroupSummary, row: RowSummary): boo
 		return true;
 	}
 
-	return row.status === ToolStatus.Running && codemodeCallEntries(row.subLines).length > 0;
+	return visibleCodemodeCalls(row, row.subLines).length > 0;
+}
+
+function visibleCodemodeCalls(row: RowSummary, subLines: readonly SubLineSummary[]): readonly SubLineSummary[] {
+	const calls = codemodeCallEntries(subLines);
+
+	if (row.status === ToolStatus.Running) return calls;
+
+	return calls.filter(
+		(line) => line.toolName === "bash" || line.status === ToolStatus.Blocked || line.status === ToolStatus.Denied,
+	);
 }
 
 function newestItems<T>(items: readonly T[], limit = NEWEST_ROW_LIMIT): readonly T[] {
@@ -611,7 +621,7 @@ function buildSubLines(
 	placement: ChildLinePlacement,
 ): RowLine[] {
 	const parentLine = childLine(summary, row, placement);
-	const callEntries = codemodeCallEntries(subLines);
+	const callEntries = visibleCodemodeCalls(row, subLines);
 
 	if (callEntries.length === 0) {
 		return [parentLine];
@@ -709,14 +719,20 @@ function subLineLine(
 ): RowLine {
 	const indent = subBranchIndent(placement, connector);
 	const mark = subLine.status ? { glyph: statusMark(subLine.status, spinnerFrame), status: subLine.status } : undefined;
-	const budget = placement.childColumn - indent.length - markColumnWidth(mark);
-	const fitted = fitTarget(subLine.text, budget) ?? ELLIPSIS;
+	const status = subLine.status ? statusWord(subLine.status) : undefined;
+	const suffix = status ? `${ISSUE_SEPARATOR}${status}` : BLANK;
+	const budget = Math.max(1, placement.childColumn - indent.length - markColumnWidth(mark) - suffix.length);
+	const fitted =
+		subLine.toolName === "bash" ? fitPlainLine(subLine.text, budget) : (fitTarget(subLine.text, budget) ?? ELLIPSIS);
+	const spans = subLineSpans(subLine, fitted);
+
+	if (suffix && subLine.status) spans.push({ text: suffix, tone: wordTone(subLine.status) });
 
 	return {
 		indent,
 		mark,
-		text: fitted,
-		spans: subLineSpans(subLine, fitted),
+		text: `${fitted}${suffix}`,
+		spans,
 		duration: undefined,
 		hint: undefined,
 		isDim: true,
@@ -810,6 +826,13 @@ function codemodeLineStyled(row: RowSummary, budget: number, wordPart: string): 
 		};
 	}
 
+	if (callEntries.every((entry) => entry.toolName === "bash")) {
+		const count = callEntries.length;
+		const title = `${count} ${pluralize("command", count)}${wordPart}`;
+
+		return { text: title, spans: [{ text: title, tone: "text" }] };
+	}
+
 	const uniqueTools = uniqueCodemodeTools(callEntries);
 	const countSuffix = `${SPACE}(${callEntries.length} ${pluralize(EARLIER_CALL_NOUN, callEntries.length)})`;
 	const toolsBudget = Math.max(1, budget - countSuffix.length);
@@ -837,7 +860,7 @@ function uniqueCodemodeTools(callEntries: readonly SubLineSummary[]): string[] {
 		const name = codemodeEntryToolName(entry);
 
 		if (name) {
-			seen.add(name);
+			seen.add(name === "bash" ? "shell" : name);
 		}
 	}
 

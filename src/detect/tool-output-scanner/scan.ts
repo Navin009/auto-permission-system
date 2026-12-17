@@ -9,6 +9,7 @@
  */
 
 import { isPlaceholder, isSensitiveKey, normalizeKey, scanTextContent } from "#detect/sensitive-file-scanner/index.ts";
+import { isNamespacedIdentifier, isWeakSecretKey } from "#detect/sensitive-file-scanner/value-analysis.ts";
 import type { Finding } from "#detect/sensitive-file-scanner/index.ts";
 import {
 	BASE64_BLOB_REGEX,
@@ -194,8 +195,13 @@ export function walk(value: unknown, path: string, state: WalkState, depth: numb
 			const findingsBefore = state.findings.length;
 			const childRedacted = walk(child, childPath, state, depth + 1);
 
+			const normalizedKey = normalizeKey(key);
+			const isOrdinaryIdentifier =
+				isWeakSecretKey(normalizedKey) && typeof child === "string" && isNamespacedIdentifier(child.trim());
+
 			const valueIsSecretPrimitive =
-				isSensitiveKey(normalizeKey(key)) &&
+				isSensitiveKey(normalizedKey) &&
+				!isOrdinaryIdentifier &&
 				((typeof child === "string" && child.length >= 6 && !isPlaceholder(child)) ||
 					(typeof child === "number" && String(child).length >= 6));
 

@@ -15,7 +15,7 @@ check('a flagged data block yields a prompt row', flagged.hits.length === 1 && f
 check('the prompt row names the payload type', flagged.hits[0].includes('image/png'));
 
 const exempt = collectExposure([image], 'read (/tmp/shot.png)', { flagNonText: false });
-check('the read tool is exempt (it returns images on purpose)', exempt.types.length === 0 && exempt.hits.length === 0);
+check('the pure scanner can omit binary checks when requested by its caller', exempt.types.length === 0 && exempt.hits.length === 0);
 
 const defaulted = collectExposure([image], 'bash (screenshot)');
 check('no options means no flag (old callers unchanged)', defaulted.types.length === 0);
