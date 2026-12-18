@@ -63,7 +63,8 @@ A higher layer only states what it changes; absent keys keep the layer below. A 
   "enabled": true,
   "mode": "default",                     // "default" (rules) | "advanced-secure" (secret detection, ADR-018)
   "network": {
-    "allowLocalhost": true,                // true (default): localhost on all ports allowed; false: strict network isolation
+    "allowLocalhost": true,                // default for local binding where the OS sandbox supports it
+    "bridgeHostPorts": [3274],            // Linux: host loopback TCP ports to forward; [] exposes none
     "allowedDomains": ["github.com", "*.github.com"],  // empty = allow all
     "deniedDomains": [],                   // hard deny, never ask-able
     "strictAllowlist": false               // true = deny unknown hosts instead of asking
@@ -209,6 +210,8 @@ tail -20 ~/.pi/agent/audit.log | python3 -m json.tool
 ```
 
 **Docker, Podman or any daemon client says `permission denied … docker.sock`** — on Linux the sandbox is bubblewrap with a mandatory `--unshare-user`, and a user namespace drops every supplementary group and refuses `setgroups`. When the user is in the `docker` group but the sandbox is not, `/var/run/docker.sock` (usually `root:docker 0660`) is unreachable and `sg docker -c …` cannot work either (`setgroups: Operation not permitted`, `setgid: Invalid argument`). No policy entry restores a group; the daemon socket is bridged from the host instead (ADR-052). `docker`, `docker-compose`, `podman`, `podman-compose`, `nerdctl`, `buildah` and `skopeo` commands get a user-owned socket on the host that forwards to the real one, bind-mounted in and selected through `DOCKER_HOST` / `CONTAINER_HOST`, so the client behaves exactly as it does in a normal shell. What the user's own group membership allows, the client can do — that authority is the same either way (see `knownGaps`). A bind mount still needs the path to exist on the host: `-v "$PWD:/w"` fails when the daemon cannot read the source, which is why a copied tree under `/tmp` works.
+
+**Git-over-SSH fails with `407 Proxy Authentication Required` before Pi asks (Linux)** — older versions shared the host network when localhost access was enabled. Git could reach an unrelated proxy on port 3128 instead of Pi’s authenticated proxy. The fixed version keeps the network namespace and forwards only configured `network.bridgeHostPorts` to host loopback. Unknown hosts can now reach the approval prompt; explicitly denied hosts and unknown hosts in strict mode still block. An unrelated `fnm` write error should name the actual multishell path, not the project folder.
 
 **`npm install` fails with `E407 Proxy Authentication Required`** — sandbox-runtime puts the proxy credential inside `HTTPS_PROXY`, which curl and git use; npm parses that URL itself, drops the userinfo, and gets challenged. The proxy URL is therefore also handed to npm as `npm_config_proxy` / `npm_config_https_proxy`, which keep the credential (ADR-054). Nothing in `allowedDomains` needs to change when the registry is already listed — check the audit log for `network-ask` before assuming the host is blocked. `EROFS` under `~/.npm/_cacache` means `allowWrite` does not cover `~/.npm` (or `~/.npm` didn't exist yet when the command started); the shipped default covers existing home dot-folders via `~/.*` + `~/.*/**`.
 

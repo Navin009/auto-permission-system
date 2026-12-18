@@ -6,6 +6,10 @@ import { commandHead, commandSegments, shellTokens } from "#core/index.ts";
 import { piScratchDirectory } from "./scratch.ts";
 
 const SOCKET_FILE_MODE = 0o600;
+const SANDBOX_HTTP_PROXY_PORT = 3128;
+const SANDBOX_SOCKS_PROXY_PORT = 1080;
+const MAX_TCP_PORT = 65535;
+const PROXY_TRAP_START = "\ntrap ";
 
 export interface HostPortBridge {
 	port: number;
@@ -202,8 +206,18 @@ export async function startHostPortBridge(port: number): Promise<HostPortBridge>
 }
 
 export async function startHostPortBridges(ports: number[]): Promise<HostPortBridge[]> {
-	if (process.platform !== "linux" || !ports.length) return [];
-	return Promise.all(ports.map((p) => startHostPortBridge(p)));
+	if (process.platform !== "linux" || !Array.isArray(ports)) return [];
+
+	const hostPorts = [...new Set(ports)].filter(
+		(port) =>
+			Number.isInteger(port) &&
+			port > 0 &&
+			port <= MAX_TCP_PORT &&
+			port !== SANDBOX_HTTP_PROXY_PORT &&
+			port !== SANDBOX_SOCKS_PROXY_PORT,
+	);
+
+	return Promise.all(hostPorts.map((port) => startHostPortBridge(port)));
 }
 
 export function injectBridgesIntoBwrap(wrappedCommand: string, bridges: HostPortBridge[]): string {
@@ -212,9 +226,14 @@ export function injectBridgesIntoBwrap(wrappedCommand: string, bridges: HostPort
 	const dashIndex = wrappedCommand.indexOf(" -- ");
 	if (dashIndex === -1) return wrappedCommand;
 
-	const binds = bridges.map((b) => `--bind ${b.sockPath} ${b.sockPath}`).join(" ");
+	const shellPart = wrappedCommand.slice(dashIndex + 4);
+	const proxyStart = shellPart.indexOf(` TCP-LISTEN:${SANDBOX_HTTP_PROXY_PORT},`);
+	const trapStart = shellPart.indexOf(PROXY_TRAP_START, proxyStart);
+
+	if (proxyStart === -1 || trapStart === -1) return wrappedCommand;
+
+	const binds = bridges.map((bridge) => `--bind ${bridge.sockPath} ${bridge.sockPath}`).join(" ");
 	const bwrapPart = `${wrappedCommand.slice(0, dashIndex)} ${binds}`;
-	let shellPart = wrappedCommand.slice(dashIndex + 4);
 
 	const socatStarters = bridges
 		.map(
@@ -223,12 +242,10 @@ export function injectBridgesIntoBwrap(wrappedCommand: string, bridges: HostPort
 		)
 		.join("\n");
 
-	if (shellPart.includes("socat TCP-LISTEN:3128")) {
-		shellPart = shellPart.replace("socat TCP-LISTEN:3128", `${socatStarters}\nsocat TCP-LISTEN:3128`);
+	const proxySetup = shellPart.slice(0, trapStart);
+	const commandWithTrap = shellPart
+		.slice(trapStart)
+		.replace("kill %1 %2 2>/dev/null;", "kill %1 %2 $_pi_bridge_pids 2>/dev/null;");
 
-		shellPart = shellPart.replace("kill %1 %2 2>/dev/null;", "kill %1 %2 $_pi_bridge_pids 2>/dev/null;");
-		return `${bwrapPart} -- ${shellPart}`;
-	}
-
-	return wrappedCommand;
+	return `${bwrapPart} -- ${proxySetup}\n${socatStarters}${commandWithTrap}`;
 }

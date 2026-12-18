@@ -78,7 +78,12 @@ check("the daemon bridge socket is owner-only", (daemonSocketStats.mode & 0o077)
 daemonBridge.close();
 check("the daemon bridge socket is removed on close", !fs.existsSync(daemonBridge.sockPath));
 
-const rawCommand = "bwrap --new-session --unshare-net --ro-bind / / -- /usr/bin/bash -c 'socat TCP-LISTEN:3128,fork,reuseaddr UNIX-CONNECT:/tmp/http.sock'";
+const proxySetup = [
+	"socat TCP-LISTEN:3128,fork,reuseaddr UNIX-CONNECT:/tmp/http.sock &",
+	"socat TCP-LISTEN:1080,fork,reuseaddr UNIX-CONNECT:/tmp/socks.sock &",
+	"trap 'rc=$?; kill %1 %2 2>/dev/null; exit $rc' EXIT",
+].join("\n");
+const rawCommand = `bwrap --new-session --unshare-net --ro-bind / / -- /usr/bin/bash -c "${proxySetup}"`;
 const injectedPorts = injectBridgesIntoBwrap(rawCommand, [{ port: bridgePort, sockPath: portBridge.sockPath, close: () => {} }]);
 const injectedSockets = injectSocketBridgesIntoBwrap(rawCommand, [
 	{ envName: "DOCKER_HOST", targetPath: "/var/run/docker.sock", sockPath: daemonBridge.sockPath, close: () => {} },

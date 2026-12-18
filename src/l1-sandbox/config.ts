@@ -35,9 +35,7 @@ export interface SandboxFilesystem extends NonNullable<SandboxRuntimeConfig["fil
 }
 
 export interface SandboxNetwork extends Partial<NonNullable<SandboxRuntimeConfig["network"]>> {
-	/** Whether to allow localhost / loopback on all ports (default: true). Set false to strictly isolate network. */
 	allowLocalhost?: boolean;
-	/** Host TCP ports to bridge into the Linux sandbox namespace when allowLocalhost is false. */
 	bridgeHostPorts?: number[];
 }
 
@@ -64,9 +62,7 @@ export interface SandboxConfig extends Omit<SandboxRuntimeConfig, "filesystem" |
 	allowAllUnixSockets?: boolean;
 	/** Allow local port binding. */
 	allowLocalBinding?: boolean;
-	/** Whether to allow localhost / loopback on all ports (default: true). Set false to strictly isolate network. */
 	allowLocalhost?: boolean;
-	/** Host TCP ports to bridge into the Linux sandbox namespace when allowLocalhost is false. */
 	bridgeHostPorts?: number[];
 }
 

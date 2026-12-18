@@ -328,6 +328,8 @@ Policy files are merged hierarchically:
 | 2 (Global) | User Global | `~/.pi/agent/extensions/sandbox.json` | Global overrides across all repositories. |
 | 3 (Project) | Project Local | `<cwd>/.pi/sandbox.json` | Repository-specific rules (auto-written by prompts). |
 
+On Linux, network isolation stays on even when using local services. If a host dev server needs to be reachable from Bash, add its loopback port to `network.bridgeHostPorts` (see the [policy guide](skills/auto-permission-system/SKILL.md)).
+
 ### Annotated `sandbox.json`:
 
 ```jsonc

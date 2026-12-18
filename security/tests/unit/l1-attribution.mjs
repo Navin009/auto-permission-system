@@ -31,6 +31,8 @@ check('EROFS: Node-prefixed errno style', x("Could not update /home/me/.pi/agent
 check('EROFS: bare errno style', x("EROFS: read-only file system, open '/var/lib/x' ") === '/var/lib/x');
 check('EROFS: coreutils style', x("touch: cannot touch '/etc/conf': Read-only file system") === '/etc/conf');
 check('EROFS: Python errno style', x("[Errno 30] Read-only file system: '/srv/data'") === '/srv/data');
+check('EROFS: a contraction cannot consume the opening quote of the fnm path', x(`error: Can't create the symlink for multishells at "/run/user/1000/fnm_multishells/7_123". Maybe there are some issues with permissions for the directory? Read-only file system (os error 30)`) === '/run/user/1000/fnm_multishells/7_123');
+check('EROFS: a double-quoted path may contain an apostrophe', x(`open "/srv/team's files/config.yml": Read-only file system`) === "/srv/team's files/config.yml");
 check('EROFS: Go unquoted style', x('open /srv/data: read-only file system') === '/srv/data');
 check('EROFS: quoted relative operand', x("open 'sub/cfg.yml': Read-only file system") === '/private/tmp/pi-guard-test/sub/cfg.yml');
 check('EROFS: last blocked line wins', x("touch: cannot touch 'a': Read-only file system\ntouch: cannot touch 'b': Read-only file system") === '/private/tmp/pi-guard-test/b');

@@ -47,7 +47,6 @@ export interface BlockedBashExecutionContext {
 	outputTail: string;
 	command: string;
 	workingDirectory: string;
-	allowLocalhost: boolean;
 	bridgedPorts: number[];
 	options: SandboxedBashOptions | undefined;
 	writeOnce: string[];
@@ -66,7 +65,6 @@ export async function handleBlockedBashExecution(
 		outputTail,
 		command,
 		workingDirectory,
-		allowLocalhost,
 		bridgedPorts,
 		options,
 		writeOnce,
@@ -141,7 +139,7 @@ export async function handleBlockedBashExecution(
 			code: exitCode,
 			output: outputTail,
 			command,
-			allowLocalhost,
+			allowLocalhost: false,
 			platform: process.platform,
 			bridgedPorts,
 		});

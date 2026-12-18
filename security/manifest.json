@@ -21,12 +21,12 @@
         {
           "id": "L1-attribution",
           "command": "node --import ./security/tests/ts-loader.mjs security/tests/unit/l1-attribution.mjs",
-          "expected": "PASS=64, FAIL=0"
+          "expected": "PASS=66, FAIL=0"
         },
         {
           "id": "L1-host-bridge",
           "command": "node --import ./security/tests/ts-loader.mjs security/tests/unit/host-bridge.mjs",
-          "expected": "PASS=26, FAIL=0"
+          "expected": "PASS=28, FAIL=0 (Linux; platform-dependent)"
         },
         {
           "id": "L1-bridge-perms",
@@ -97,6 +97,11 @@
           "id": "L1-e2e",
           "command": "APS_E2E=1 node --import ./security/tests/ts-loader.mjs security/tests/e2e/sandbox-fs.mjs",
           "expected": "manual — run with APS_E2E=1 (needs bwrap/socat; initialize can be slow)"
+        },
+        {
+          "id": "L1-e2e-network",
+          "command": "APS_E2E=1 node --import ./security/tests/ts-loader.mjs security/tests/e2e/sandbox-network.mjs",
+          "expected": "manual — Linux only; verifies Git-over-SSH approval and host loopback bridging with no external traffic"
         }
       ],
       "knownGaps": [
@@ -106,7 +111,7 @@
         "Esc and countdown expiry both surface as `undefined` from pi's select; the TUI custom selector and the select fallback's own timer both record expiry exactly (ADR-031, ADR-039)",
         "Pre-flight ask (ADR-015) path detection is heuristic: the shell is parsed (wrappers, substitutions, globs, recursive-search folders, ADR-045) but a path built at runtime (variable expansion, a compiled helper, a script file) is not prompted",
         "askRead (ADR-019) pre-flight is heuristic too: an obfuscated read of an askRead path is not prompted (put the path in denyRead to hard-deny it). A name-only listing of such a file never asks, inside the project or outside it, and a search pattern is never a path (ADR-049, ADR-050, ADR-053). A refusal is remembered for the rest of the conversation, so the same file is not asked twice; clearing it needs a new conversation",
-        "The bash network allowlist is advisory while network.allowLocalhost is true: on Linux that removes --unshare-net, so a client that ignores HTTPS_PROXY reaches any host directly (raw-IP egress has the same effect under the proxy)",
+        "Linux always keeps the sandbox network namespace so Git-over-SSH reaches the authenticated sandbox proxy. Host loopback is reachable on network.bridgeHostPorts only; services exposed through those ports are trusted and their own egress is not governed by the sandbox proxy.",
         "The Advanced Secure output gate sees tool output only: a command that reads a secret and sends it out itself never passes through it",
         "Write attribution is post-hoc (ADR-021): the command has already failed when the prompt appears, and a command whose output never names the operand cannot be attributed",
         "Symlink-resolved grants (ADR-035) can still fail if the resolved folder is removed, replaced with a symlink, or is not bindable by the runtime; the per-invocation grant-ineffective guard blocks the prompt loop in that case",
@@ -324,7 +329,7 @@
         "askRead entries that name files ask per file; only folder entries and conversation grants collapse a store into one prompt. A vendor folder that is not listed is not asked about — the content scan is the backstop, not a path rule.",
         "A bare askRead/askWrite/denyRead entry matches a file name only; a store needs a path spelling (~/.pi/agent/sessions, not sessions). default-policy.mjs pins the transcript case.",
         "A tool result that carries a data block instead of text (an image, an attachment) cannot be scanned: it is reported as unscannable and asks in Advanced Secure instead of being forwarded, except for the read tool, which returns images on purpose.",
-        "A program can still copy a secret it read into a new file or send it out. An inline program (`node -e`, `python -c`) is read by the write pre-flight when it names a write API next to a protected path (ADR-051), but a script file it runs is opaque, and the output gate covers what the model sees, not what the host emits. allowAllUnixSockets, allowLocalhost and allowedDomains are the egress limits, and the first two are relaxed by default on purpose (docker, SSH agent, local dev servers).",
+        "A program can still copy a secret it read into a new file or send it out. An inline program (`node -e`, `python -c`) is read by the write pre-flight when it names a write API next to a protected path (ADR-051), but a script file it runs is opaque, and the output gate covers what the model sees, not what the host emits. allowAllUnixSockets, bridgeHostPorts and allowedDomains are the egress limits; Unix sockets and the configured host loopback ports support local services.",
         "Bash children strip common secret environment variables (known provider/cloud/token names and *_API_KEY/*_TOKEN/*_SECRET/*_PASSWORD suffixes) before spawning, though a non-standard variable name exported into pi's shell could still be visible to echo $VAR. pi's own provider key is not inherited (it is resolved from auth.json, not the environment)."
       ]
     },

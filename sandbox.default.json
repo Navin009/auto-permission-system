@@ -4,6 +4,7 @@
   "network": {
     "allowLocalhost": true,
     "allowAllUnixSockets": true,
+    "bridgeHostPorts": [3274],
     "allowedDomains": [
       "registry.npmjs.org",
       "registry.yarnpkg.com",

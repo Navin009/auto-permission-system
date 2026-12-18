@@ -2,13 +2,13 @@
 
 > **Auto-generated** by `security/render.mjs` from `security/manifest.json`. Do not edit by hand. Run `./security/check.sh` after changing the manifest or any source file.
 
-Generated: 2026-12-17T14:03:33.172Z
+Generated: 2026-12-18T08:43:42.895Z
 
 ## At a glance
 
 | Layer | Status | Source files | Tests |
 |---|---|---|---|
-| **L1** Bash sandbox (sandbox-exec) | ✅ shipped | `extensions/sandbox.ts`<br>`src/l1-sandbox/`<br>`src/core/`<br>`src/shared/`<br>`~/.pi/agent/extensions/sandbox.json` | `L1-attribution`, `L1-host-bridge`, `L1-bridge-perms`, `L1-fail-closed`, `L1-outside-fence`, `L1-ask-commands`, `L1-bash-candidates`, `L1-find-query`, `L1-read-operands`, `L1-ask-read-preflight`, `L1-session-grants`, `L1-ghost-dotfiles`, `L1-network-ask`, `L1-L2-network-grants`, `L1-grant-channel`, `L1-e2e` |
+| **L1** Bash sandbox (sandbox-exec) | ✅ shipped | `extensions/sandbox.ts`<br>`src/l1-sandbox/`<br>`src/core/`<br>`src/shared/`<br>`~/.pi/agent/extensions/sandbox.json` | `L1-attribution`, `L1-host-bridge`, `L1-bridge-perms`, `L1-fail-closed`, `L1-outside-fence`, `L1-ask-commands`, `L1-bash-candidates`, `L1-find-query`, `L1-read-operands`, `L1-ask-read-preflight`, `L1-session-grants`, `L1-ghost-dotfiles`, `L1-network-ask`, `L1-L2-network-grants`, `L1-grant-channel`, `L1-e2e`, `L1-e2e-network` |
 | **L2** In-process tool guard | ✅ shipped | `extensions/guard.ts`<br>`extensions/permission-mode.ts`<br>`src/l2-guard/`<br>`src/detect/`<br>`src/core/`<br>`src/shared/` | `L2-paths`, `L2-read-tiers`, `L2-audit-log`, `L1-L2-path-parity`, `L2-deny-terminal`, `L2-urls`, `L2-url-deny`, `L2-symlink`, `L2-grep-filter`, `L2-name-only`, `L2-user-named`, `L2-mcp-gate`, `L1-L2-project-trust`, `L1-L2-policy-dir`, `L1-L2-policy-write`, `L1-L2-policy-cache`, `L1-L2-override-store`, `L2-ask-contract`, `L1-L2-ask-flow`, `L1-L2-ask-queue`, `L1-L2-ask-selector`, `L1-L2-defaults`, `L2-policy-schema`, `L2-detect-smoke`, `L2-detect-size`, `L1-L2-permission-mode`, `L1-L2-permission-mode-sync`, `L1-L2-yolo-toggle`, `L1-L2-yolo-gate`, `L2-exposure`, `L2-output-blocks`, `L2-output-allow-notice`, `L2-permission-review`, `L2-ask-read`, `L1-L2-read-write-posture`, `L1-L2-user-path` |
 | **L3** Subagent posture | 🟢 shipped-opt-in | ❌ `security-guard.ts` | `L3-manual` |
 | **L4** Browser gate (chrome_devtools_*) | ⬜ not-started | — | — |
@@ -34,12 +34,12 @@ Sandbox the bash tool's child processes via macOS sandbox-exec. Blocks writes ou
 - ✓ `src/l1-sandbox/` — dir, mtime 2026-11-21
 - ✓ `src/core/` — dir, mtime 2026-11-22
 - ✓ `src/shared/` — dir, mtime 2026-11-24
-- ✓ `~/.pi/agent/extensions/sandbox.json` — 66 lines, mtime 2026-11-28
+- ✓ `~/.pi/agent/extensions/sandbox.json` — 66 lines, mtime 2026-12-18
 
 **Tests**
 
-- `L1-attribution` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/l1-attribution.mjs` → expects PASS=64, FAIL=0
-- `L1-host-bridge` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/host-bridge.mjs` → expects PASS=26, FAIL=0
+- `L1-attribution` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/l1-attribution.mjs` → expects PASS=66, FAIL=0
+- `L1-host-bridge` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/host-bridge.mjs` → expects PASS=28, FAIL=0 (Linux; platform-dependent)
 - `L1-bridge-perms` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/bridge-perms.mjs` → expects PASS=17, FAIL=0
 - `L1-fail-closed` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/fail-closed.mjs` → expects PASS=5, FAIL=0
 - `L1-outside-fence` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/outside-fence.mjs` → expects PASS=46, FAIL=0
@@ -54,6 +54,7 @@ Sandbox the bash tool's child processes via macOS sandbox-exec. Blocks writes ou
 - `L1-L2-network-grants` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/network-grants.mjs` → expects PASS=6, FAIL=0
 - `L1-grant-channel` — `node --import ./security/tests/ts-loader.mjs security/tests/unit/grant-channel.mjs` → expects PASS=9, FAIL=0
 - `L1-e2e` — `APS_E2E=1 node --import ./security/tests/ts-loader.mjs security/tests/e2e/sandbox-fs.mjs` → expects manual — run with APS_E2E=1 (needs bwrap/socat; initialize can be slow)
+- `L1-e2e-network` — `APS_E2E=1 node --import ./security/tests/ts-loader.mjs security/tests/e2e/sandbox-network.mjs` → expects manual — Linux only; verifies Git-over-SSH approval and host loopback bridging with no external traffic
 
 **Known gaps / accepted risks**
 
@@ -63,7 +64,7 @@ Sandbox the bash tool's child processes via macOS sandbox-exec. Blocks writes ou
 - Esc and countdown expiry both surface as `undefined` from pi's select; the TUI custom selector and the select fallback's own timer both record expiry exactly (ADR-031, ADR-039)
 - Pre-flight ask (ADR-015) path detection is heuristic: the shell is parsed (wrappers, substitutions, globs, recursive-search folders, ADR-045) but a path built at runtime (variable expansion, a compiled helper, a script file) is not prompted
 - askRead (ADR-019) pre-flight is heuristic too: an obfuscated read of an askRead path is not prompted (put the path in denyRead to hard-deny it). A name-only listing of such a file never asks, inside the project or outside it, and a search pattern is never a path (ADR-049, ADR-050, ADR-053). A refusal is remembered for the rest of the conversation, so the same file is not asked twice; clearing it needs a new conversation
-- The bash network allowlist is advisory while network.allowLocalhost is true: on Linux that removes --unshare-net, so a client that ignores HTTPS_PROXY reaches any host directly (raw-IP egress has the same effect under the proxy)
+- Linux always keeps the sandbox network namespace so Git-over-SSH reaches the authenticated sandbox proxy. Host loopback is reachable on network.bridgeHostPorts only; services exposed through those ports are trusted and their own egress is not governed by the sandbox proxy.
 - The Advanced Secure output gate sees tool output only: a command that reads a secret and sends it out itself never passes through it
 - Write attribution is post-hoc (ADR-021): the command has already failed when the prompt appears, and a command whose output never names the operand cannot be attributed
 - Symlink-resolved grants (ADR-035) can still fail if the resolved folder is removed, replaced with a symlink, or is not bindable by the runtime; the per-invocation grant-ineffective guard blocks the prompt loop in that case
@@ -138,7 +139,7 @@ Catch what sandbox-exec can't: the in-process read/read_symbol/read_enclosing/gr
 - askRead entries that name files ask per file; only folder entries and conversation grants collapse a store into one prompt. A vendor folder that is not listed is not asked about — the content scan is the backstop, not a path rule.
 - A bare askRead/askWrite/denyRead entry matches a file name only; a store needs a path spelling (~/.pi/agent/sessions, not sessions). default-policy.mjs pins the transcript case.
 - A tool result that carries a data block instead of text (an image, an attachment) cannot be scanned: it is reported as unscannable and asks in Advanced Secure instead of being forwarded, except for the read tool, which returns images on purpose.
-- A program can still copy a secret it read into a new file or send it out. An inline program (`node -e`, `python -c`) is read by the write pre-flight when it names a write API next to a protected path (ADR-051), but a script file it runs is opaque, and the output gate covers what the model sees, not what the host emits. allowAllUnixSockets, allowLocalhost and allowedDomains are the egress limits, and the first two are relaxed by default on purpose (docker, SSH agent, local dev servers).
+- A program can still copy a secret it read into a new file or send it out. An inline program (`node -e`, `python -c`) is read by the write pre-flight when it names a write API next to a protected path (ADR-051), but a script file it runs is opaque, and the output gate covers what the model sees, not what the host emits. allowAllUnixSockets, bridgeHostPorts and allowedDomains are the egress limits; Unix sockets and the configured host loopback ports support local services.
 - Bash children strip common secret environment variables (known provider/cloud/token names and *_API_KEY/*_TOKEN/*_SECRET/*_PASSWORD suffixes) before spawning, though a non-standard variable name exported into pi's shell could still be visible to echo $VAR. pi's own provider key is not inherited (it is resolved from auth.json, not the environment).
 
 ### L3 — Subagent posture  🟢 shipped-opt-in
@@ -175,7 +176,7 @@ Per-session ctx.ui.confirm for mutating chrome_devtools_* tools (navigate_page, 
 
 ## Policy files
 
-- Global: `~/.pi/agent/extensions/sandbox.json` — 66 lines, mtime 2026-11-28
+- Global: `~/.pi/agent/extensions/sandbox.json` — 66 lines, mtime 2026-12-18
 - Project override: `<cwd>/.pi/sandbox.json` (per-cwd; merges over global)
 - Escape hatch: `--yolo (all layers off for this run) or /permission-mode → YOLO (all layers off; persisted as mode="yolo" in the global sandbox.json)`
 

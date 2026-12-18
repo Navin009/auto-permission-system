@@ -22,6 +22,7 @@ const BLOCKED_ACCESS_RE = /operation not permitted|EPERM|EACCES|EROFS|read-only 
  * EPERM/EACCES are ambiguous about direction.
  */
 const WRITE_BLOCK_RE = /EROFS|read-only file system/i;
+const QUOTED_OPERAND_RE = /"([^"]+)"|(?<![\p{L}\p{N}])'([^']+)'|“([^”]+)”|‘([^’]+)’|`([^`]+)`/gu;
 
 /** True when the output shows the OS sandbox refused a filesystem access. */
 export function isBlockedAccessError(output: string): boolean {
@@ -185,11 +186,18 @@ function looksLikePath(token: string): boolean {
  * against `/`.
  */
 export function extractBlockedPath(output: string, cwd: string, home: string): string | undefined {
-	for (const line of [...output.split("\n")].reverse()) {
+	const diagnostics = output.split("\n");
+
+	for (let index = diagnostics.length - 1; index >= 0; index--) {
+		const line = diagnostics[index] ?? "";
 		const match = BLOCKED_ACCESS_RE.exec(line);
 		if (!match) continue;
-		const quotedTokens = [...line.matchAll(/['"“‘`]([^'"”’`]+)['"”’`]/g)].map((quote) => quote[1] as string);
-		const quotedPath = toAbsolutePath(quotedTokens.at(-1) ?? "", cwd, home);
+		const quotedTokens = [...line.matchAll(QUOTED_OPERAND_RE)];
+		const quotedOperand = quotedTokens
+			.at(-1)
+			?.slice(1)
+			.find((operand) => operand !== undefined);
+		const quotedPath = toAbsolutePath(quotedOperand ?? "", cwd, home);
 		if (quotedPath) return quotedPath;
 		const beforeError = line.slice(0, match.index).replace(/[\s:]+$/, "");
 		const candidate = stripErrnoLeadIn(beforeError.split(/:\s+/).pop() ?? "");

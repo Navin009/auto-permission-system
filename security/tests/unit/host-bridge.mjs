@@ -10,6 +10,7 @@ import {
 	injectNpmProxyEnv,
 	injectSocketBridgesIntoBwrap,
 	startHostPortBridge,
+	startHostPortBridges,
 	startHostSocketBridge,
 } from '#l1-sandbox/host-bridge.ts';
 
@@ -32,11 +33,17 @@ if (process.platform === 'linux') {
 	check('injected includes socat TCP-LISTEN:3274', injected.includes('socat TCP-LISTEN:3274,fork,reuseaddr UNIX-CONNECT:/tmp/test-3274.sock'));
 	check('injected includes socat TCP-LISTEN:8080', injected.includes('socat TCP-LISTEN:8080,fork,reuseaddr UNIX-CONNECT:/tmp/test-8080.sock'));
 	check('injected cleans up bridge pids in trap', injected.includes('kill %1 %2 $_pi_bridge_pids 2>/dev/null;'));
+	check('the sandbox proxy starts before host bridges', injected.indexOf('TCP-LISTEN:3128') < injected.indexOf('TCP-LISTEN:3274'));
 } else {
 	check('noop on non-linux', injected === mockRawWrapped);
 }
 
 check('empty bridges returns unchanged', injectBridgesIntoBwrap(mockRawWrapped, []) === mockRawWrapped);
+const reservedBridges = await startHostPortBridges([1080, 3128]);
+check('host ports cannot replace the sandbox proxy listeners', reservedBridges.length === 0);
+for (const bridge of reservedBridges) {
+	bridge.close();
+}
 
 // Test 2: startHostPortBridge lifecycle & forwarding
 const mockTarget = net.createServer((c) => {

@@ -5,12 +5,13 @@ import { SandboxManager, type SandboxRuntimeConfig } from "@anthropic-ai/sandbox
 import { type BashOperations } from "@earendil-works/pi-coding-agent";
 import { sandboxFilesystem } from "#core/index.ts";
 import { loadConfig } from "./config.ts";
-import { injectBridgesIntoBwrap, startHostPortBridges, type HostPortBridge } from "./host-bridge.ts";
 import {
 	daemonClientHeads,
 	hostDaemonSockets,
+	injectBridgesIntoBwrap,
 	injectNpmProxyEnv,
 	injectSocketBridgesIntoBwrap,
+	startHostPortBridges,
 	startHostSocketBridges,
 	type HostSocketBridge,
 } from "./host-bridge.ts";
@@ -172,14 +173,8 @@ export function createSandboxedBashOps(options?: SandboxedBashOptions): BashOper
 				}
 
 				const sandboxConfig = loadConfig(workingDirectory);
-				const allowLocalhost = sandboxConfig.allowLocalhost ?? sandboxConfig.network?.allowLocalhost ?? true;
-
-				let bridges: HostPortBridge[] = [];
-
-				if (!allowLocalhost && process.platform === "linux") {
-					const hostPorts = sandboxConfig.bridgeHostPorts ?? [3274];
-					bridges = await startHostPortBridges(hostPorts);
-				}
+				const hostPorts = sandboxConfig.bridgeHostPorts ?? sandboxConfig.network?.bridgeHostPorts ?? [];
+				const bridges = await startHostPortBridges(hostPorts);
 
 				const socketBridges: HostSocketBridge[] = daemonClientHeads(command).length
 					? await startHostSocketBridges(hostDaemonSockets())
@@ -193,12 +188,7 @@ export function createSandboxedBashOps(options?: SandboxedBashOptions): BashOper
 					wrappedCommand = injectSocketBridgesIntoBwrap(wrappedCommand, socketBridges);
 					wrappedCommand = injectNpmProxyEnv(wrappedCommand);
 
-					if (allowLocalhost) {
-						wrappedCommand = wrappedCommand.replace(" --unshare-net ", " ");
-					} else if (bridges.length > 0) {
-						wrappedCommand = injectBridgesIntoBwrap(wrappedCommand, bridges);
-					}
-
+					wrappedCommand = injectBridgesIntoBwrap(wrappedCommand, bridges);
 					wrappedCommand = stripNonExistentWorkspaceMounts(wrappedCommand, workingDirectory);
 				}
 
@@ -278,7 +268,6 @@ export function createSandboxedBashOps(options?: SandboxedBashOptions): BashOper
 							outputTail,
 							command,
 							workingDirectory,
-							allowLocalhost,
 							bridgedPorts: bridges.map((bridge) => bridge.port),
 							options,
 							writeOnce,
